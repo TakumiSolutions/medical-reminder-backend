@@ -112,6 +112,8 @@ export async function listCustomers(auth, { branchId, search, mobileStatus, medi
       billDateTo,
       limit: perSourceLimit,
       offset: perSourceOffset,
+      // All branches: merge cheap keys first, then load full rows for the page only.
+      keysOnly: allBranches,
     }));
     return { ...source, listed };
   }));
@@ -128,7 +130,18 @@ export async function listCustomers(auth, { branchId, search, mobileStatus, medi
     });
   }
 
-  const pageCandidates = allBranches ? candidates.slice(offset, offset + pageSize) : candidates;
+  let pageCandidates = allBranches ? candidates.slice(offset, offset + pageSize) : candidates;
+  if (allBranches) {
+    const loaded = await Promise.all(results.map(async (result) => {
+      const keys = pageCandidates.filter((c) => c.branch.id === result.branch.id).map((c) => c.row);
+      const rows = await run(result.kind, () => promptCustomerRepository.loadRows(result.src, keys));
+      return rows.map((row) => [`${result.branch.id}:${row.BillKey}`, row]);
+    }));
+    const fullRows = new Map(loaded.flat());
+    pageCandidates = pageCandidates
+      .map((c) => ({ ...c, row: fullRows.get(`${c.branch.id}:${c.row.BillKey}`) }))
+      .filter((c) => c.row);
+  }
   const medicineEntries = await Promise.all(results.map(async (result) => {
     const rows = pageCandidates.filter((candidate) => candidate.branch.id === result.branch.id).map((candidate) => candidate.row);
     const values = await run(result.kind, () => promptCustomerRepository.billMedicines(result.src, rows));
