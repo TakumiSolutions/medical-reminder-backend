@@ -12,7 +12,7 @@ export const usernameField = z
 // Interim policy pending business confirmation: length-based, no composition rules.
 export const newPasswordField = z
   .string()
-  .min(8, 'Password must be at least 8 characters.')
+  .min(6, 'Password must be at least 6 characters.')
   .max(128, 'Password must be at most 128 characters.');
 
 export const fullNameField = z.string().trim().min(1, 'Full name is required.').max(150);
