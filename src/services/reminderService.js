@@ -108,20 +108,20 @@ export async function schedule(auth, { customerId, items }) {
   });
 }
 
-export async function listCycles(auth, { view, search, branchId, page, pageSize }) {
+export async function listCycles(auth, { view, search, branchId, scheduledFrom, scheduledTo, page, pageSize }) {
   if (branchId && !hasBranches(auth, [branchId])) throw forbidden('You do not have access to that branch.');
   const now = today();
+  const scope = { today: now, scopeBranchIds: auth.branchIds, scheduledFrom, scheduledTo };
   const [{ items, total }, counts] = await Promise.all([
     reminderRepository.list({
       view,
-      today: now,
+      ...scope,
       search,
       branchId,
-      scopeBranchIds: auth.branchIds,
       limit: pageSize,
       offset: (page - 1) * pageSize,
     }),
-    reminderRepository.countByView({ today: now, scopeBranchIds: auth.branchIds }),
+    reminderRepository.countByView(scope),
   ]);
   return { items, counts, today: now, page, pageSize, total };
 }

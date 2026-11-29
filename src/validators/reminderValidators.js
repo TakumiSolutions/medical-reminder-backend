@@ -34,8 +34,13 @@ export const listRemindersQuerySchema = z.object({
   view: z.enum(REMINDER_VIEWS).default('active'),
   search: z.string().trim().max(100).optional(),
   branchId: z.coerce.number().int().positive().optional(),
+  scheduledFrom: isoDateField.optional(),
+  scheduledTo: isoDateField.optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
+}).refine(({ scheduledFrom, scheduledTo }) => !scheduledTo || (scheduledFrom && scheduledFrom <= scheduledTo), {
+  path: ['scheduledTo'],
+  message: 'End date must be on or after the start date.',
 });
 
 export const cycleIdParamsSchema = z.object({ id: z.string().regex(/^\d+$/, 'Invalid reminder id.') });

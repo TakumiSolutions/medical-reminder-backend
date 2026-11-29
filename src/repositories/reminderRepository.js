@@ -180,11 +180,21 @@ async function loadOrderBills(rows, conn = db) {
 }
 
 /** @param scopeBranchIds branches the caller may see (null = all) */
-export async function list({ view, today, search, scopeBranchIds, branchId, limit, offset }) {
+function filterByScheduledDate(query, from, to) {
+  if (!from) return;
+  query.whereExists(
+    db('reminders')
+      .whereColumn('reminders.cycle_id', 'reminder_cycles.id')
+      .whereBetween('reminders.scheduled_date', [from, to ?? from]),
+  );
+}
+
+export async function list({ view, today, search, scopeBranchIds, branchId, scheduledFrom, scheduledTo, limit, offset }) {
   const query = baseQuery();
   if (scopeBranchIds) query.whereIn('reminder_cycles.branch_id', scopeBranchIds);
   if (branchId) query.where('reminder_cycles.branch_id', branchId);
   VIEWS[view](query, today);
+  filterByScheduledDate(query, scheduledFrom, scheduledTo);
   if (search) {
     const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
     const digits = search.replace(/\D/g, '');
@@ -224,12 +234,13 @@ export async function list({ view, today, search, scopeBranchIds, branchId, limi
 }
 
 /** Counts per view, for the tab badges. */
-export async function countByView({ today, scopeBranchIds }) {
+export async function countByView({ today, scopeBranchIds, scheduledFrom, scheduledTo }) {
   const entries = await Promise.all(
     REMINDER_VIEWS.map(async (view) => {
       const query = db('reminder_cycles');
       if (scopeBranchIds) query.whereIn('reminder_cycles.branch_id', scopeBranchIds);
       VIEWS[view](query, today);
+      filterByScheduledDate(query, scheduledFrom, scheduledTo);
       const [{ total }] = await query.count({ total: '*' });
       return [view, Number(total)];
     }),
