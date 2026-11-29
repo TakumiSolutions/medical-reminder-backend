@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { joinMedicines } from '../src/services/billReminderService.js';
 import { parseRemarkDays, planReminderDays } from '../src/services/reminderRules.js';
 import { addDays, todayIn, toIsoDate } from '../src/utils/dates.js';
-import { scheduleRemindersSchema } from '../src/validators/reminderValidators.js';
+import { createPendingOrderSchema, scheduleRemindersSchema } from '../src/validators/reminderValidators.js';
 
 describe('date helpers', () => {
   it('adds days across month and leap-year boundaries', () => {
@@ -174,5 +174,35 @@ describe('dayBoundsUtc', async () => {
       end: '2026-10-17 18:30:00',
     });
     assert.deepEqual(dayBoundsUtc('2026-10-17', 'UTC'), { start: '2026-10-17 00:00:00', end: '2026-10-18 00:00:00' });
+  });
+});
+
+describe('createPendingOrderSchema', () => {
+  const base = {
+    branchId: 1,
+    fullName: 'Asha Patel',
+    mobile: '98765 43210',
+    patientType: 'walk_in',
+    delivery: { method: 'pickup', items: [{ medicine: 'TELMA 40', quantity: 2 }] },
+  };
+
+  it('accepts a store pickup without an address and normalizes the mobile', () => {
+    const result = createPendingOrderSchema.safeParse(base);
+    assert.equal(result.success, true);
+    assert.equal(result.data.mobile, '+919876543210');
+  });
+
+  it('requires an address for home delivery', () => {
+    const delivery = { method: 'delivery', items: base.delivery.items };
+    assert.equal(createPendingOrderSchema.safeParse({ ...base, delivery }).success, false);
+    assert.equal(createPendingOrderSchema.safeParse({ ...base, delivery: { ...delivery, address: '  ' } }).success, false);
+    assert.equal(createPendingOrderSchema.safeParse({ ...base, delivery: { ...delivery, address: '12 MG Road' } }).success, true);
+  });
+
+  it('requires a quantity, a patient type and a valid mobile', () => {
+    const noQty = { ...base, delivery: { method: 'pickup', items: [{ medicine: 'TELMA 40' }] } };
+    assert.equal(createPendingOrderSchema.safeParse(noQty).success, false);
+    assert.equal(createPendingOrderSchema.safeParse({ ...base, patientType: undefined }).success, false);
+    assert.equal(createPendingOrderSchema.safeParse({ ...base, mobile: '12345' }).success, false);
   });
 });

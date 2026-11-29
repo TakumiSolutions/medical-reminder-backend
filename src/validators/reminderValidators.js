@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { REMINDER_VIEWS } from '../repositories/reminderRepository.js';
 import { MAX_INTERVAL_DAYS } from '../services/reminderRules.js';
-import { isoDateField, medicineNameField } from './customerValidators.js';
+import { customerFields, isoDateField, medicineNameField } from './customerValidators.js';
 
 const customerId = z.string().regex(/^\d+$/, 'Invalid customer id.');
 
@@ -74,6 +74,22 @@ const deliveryDetailsSchema = z.discriminatedUnion('method', [
   }),
   z.object({ method: z.literal('pickup'), items: orderItemsField }),
 ]);
+
+// A medicine that was out of stock, ordered for a reminder patient or a walk-in.
+export const createPendingOrderSchema = z.object({
+  branchId: z.number({ error: 'Select the branch.' }).int().positive(),
+  fullName: customerFields.fullName,
+  mobile: customerFields.mobile,
+  patientType: z.enum(['reminder', 'walk_in'], { error: 'Select reminder patient or walk-in patient.' }),
+  delivery: z.discriminatedUnion('method', [
+    z.object({
+      method: z.literal('delivery'),
+      items: orderItemsField,
+      address: z.string({ error: 'Enter the delivery address.' }).trim().min(1, 'Enter the delivery address.').max(500),
+    }),
+    z.object({ method: z.literal('pickup'), items: orderItemsField }),
+  ]),
+});
 
 export const recordOutcomeSchema = z.discriminatedUnion('outcome', [
   z.object({ outcome: z.literal('ordered'), delivery: deliveryDetailsSchema }),

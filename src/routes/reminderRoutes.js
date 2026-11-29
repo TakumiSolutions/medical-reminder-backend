@@ -5,6 +5,7 @@ import { validate } from '../middleware/validate.js';
 import * as reminderService from '../services/reminderService.js';
 import {
   cancelReminderSchema,
+  createPendingOrderSchema,
   cycleIdParamsSchema,
   listRemindersQuerySchema,
   recordOutcomeSchema,
@@ -48,6 +49,11 @@ reminderRoutes.post(
     res.status(201).json({ cycleIds: ids });
   },
 );
+
+// Pending medicine order (out of stock): goes straight to Ordered.
+reminderRoutes.post('/pending-orders', canManage, validate({ body: createPendingOrderSchema }), async (req, res) => {
+  res.status(201).json({ reminder: await reminderService.createPendingOrder(req.auth, req.body) });
+});
 
 reminderRoutes.post(
   '/:id/cancel',

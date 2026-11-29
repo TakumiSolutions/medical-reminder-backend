@@ -70,7 +70,7 @@ export const listMedicineNames = (auth) => customerRepository.listMedicineNames(
  * customer's stored details are left as they are. Runs inside the caller's transaction.
  * @returns {{ id: string, existed: boolean }}
  */
-async function createOrLinkCustomer(trx, auth, fields, branchIds) {
+export async function createOrLinkCustomer(trx, auth, fields, branchIds) {
   await assertAssignableBranches(auth, branchIds, trx);
   const links = (customerId) => branchIds.map((branchId) => ({ customerId, branchId }));
 

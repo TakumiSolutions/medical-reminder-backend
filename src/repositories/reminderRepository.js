@@ -34,6 +34,9 @@ function toCycle(row, remindersByCycle, today, deliveriesByCycle = new Map(), bi
     customer: { id: String(row.customer_id), fullName: row.full_name, mobile: row.mobile, address: row.address },
     branch: { id: row.branch_id, name: row.branch_name },
     medicine: row.medicine,
+    // 'pending_order': an out-of-stock medicine ordered directly, with no reminder dates.
+    source: row.source,
+    patientType: row.patient_type ?? null,
     startDate: toIsoDate(row.start_date),
     intervalDays: row.interval_days,
     status:
@@ -297,7 +300,28 @@ export async function lockCycle(conn, id) {
   return conn('reminder_cycles')
     .where({ id })
     .forUpdate()
-    .first('id', 'status', 'outcome', 'outcome_reason', 'branch_id', 'customer_id', 'medicine');
+    .first('id', 'status', 'source', 'outcome', 'outcome_reason', 'branch_id', 'customer_id', 'medicine');
+}
+
+/**
+ * A pending medicine order: a cycle already marked Ordered, with no reminder dates.
+ * `startDate` is the day the order was taken.
+ */
+export async function createPendingOrder(conn, { customerId, branchId, medicine, patientType, startDate, userId }) {
+  const [id] = await conn('reminder_cycles').insert({
+    customer_id: customerId,
+    branch_id: branchId,
+    source: 'pending_order',
+    patient_type: patientType,
+    medicine,
+    start_date: startDate,
+    interval_days: null,
+    created_by: userId,
+    outcome: 'ordered',
+    outcome_by: userId,
+    outcome_at: conn.fn.now(),
+  });
+  return String(id);
 }
 
 /** Cancels the cycle and its reminders that have not gone out yet. */

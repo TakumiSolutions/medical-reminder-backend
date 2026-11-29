@@ -10,7 +10,7 @@ const optionalText = (max) =>
     .nullish()
     .transform((value) => (value === undefined ? undefined : value || null));
 
-const customerFields = {
+export const customerFields = {
   fullName: z.string().trim().min(1, 'Patient name is required.').max(150, 'Must be at most 150 characters.'),
   mobile: z.union([z.string(), z.number()]).transform((value, ctx) => {
     const result = normalizeIndianMobile(value);
