@@ -3,6 +3,7 @@ import { hasBranches, PERMISSIONS } from '../config/permissions.js';
 import * as accessRepository from '../repositories/accessRepository.js';
 import * as dashboardRepository from '../repositories/dashboardRepository.js';
 import { dayBoundsUtc, todayIn } from '../utils/dates.js';
+import { canViewTeamDeliveries } from './deliveryRules.js';
 
 const EMPTY = {
   customers: { total: 0 },
@@ -29,6 +30,7 @@ export async function getDashboard(auth) {
     deliveries: auth.permissions.has(PERMISSIONS.DELIVERIES_READ),
   };
   const visible = Object.keys(sections).filter((key) => sections[key]);
+  const assignedTo = canViewTeamDeliveries(auth) ? undefined : auth.user.id;
 
   const [customers, reminders, deliveries] =
     ids.length === 0
@@ -36,7 +38,7 @@ export async function getDashboard(auth) {
       : await Promise.all([
           sections.customers ? dashboardRepository.customerCounts(ids) : new Map(),
           sections.reminders ? dashboardRepository.reminderCounts(ids, day) : new Map(),
-          sections.deliveries ? dashboardRepository.deliveryCounts(ids, day) : new Map(),
+          sections.deliveries ? dashboardRepository.deliveryCounts(ids, day, assignedTo) : new Map(),
         ]);
   const source = { customers, reminders, deliveries };
 

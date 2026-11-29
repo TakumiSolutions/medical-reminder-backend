@@ -46,9 +46,10 @@ export async function reminderCounts(branchIds, day) {
   return byBranch(rows);
 }
 
-export async function deliveryCounts(branchIds, day) {
-  const rows = await db('deliveries as d')
-    .whereIn('d.branch_id', branchIds)
+export async function deliveryCounts(branchIds, day, assignedTo) {
+  const query = db('deliveries as d').whereIn('d.branch_id', branchIds);
+  if (assignedTo) query.where('d.assigned_to', assignedTo);
+  const rows = await query
     .groupBy('d.branch_id')
     .select(
       'd.branch_id',

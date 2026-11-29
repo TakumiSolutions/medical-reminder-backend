@@ -23,7 +23,6 @@ const NEW_PERMISSIONS = [
 
 const NEW_ROLE_PERMISSIONS = {
   superadmin: ['audit_logs.read', 'branches.all', 'modules.all'],
-  admin: ['audit_logs.read'],
 };
 
 export async function up(knex) {

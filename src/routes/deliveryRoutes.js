@@ -4,12 +4,14 @@ import { PERMISSIONS } from '../config/permissions.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import * as deliveryService from '../services/deliveryService.js';
+import { DELIVERY_STATUSES } from '../services/deliveryRules.js';
 
 const byId = validate({ params: z.object({ id: z.string().regex(/^\d+$/, 'Invalid delivery id.') }) });
 const canManage = requirePermission(PERMISSIONS.DELIVERIES_MANAGE);
 
 const listQuerySchema = z.object({
-  status: z.enum(['pending', 'out_for_delivery', 'delivered', 'failed', 'cancelled']).default('pending'),
+  status: z.enum(['all', ...DELIVERY_STATUSES]).default('pending'),
+  assignedTo: z.string().regex(/^\d+$/, 'Invalid staff id.').optional(),
   mine: z
     .enum(['true', 'false'])
     .default('false')
@@ -35,6 +37,10 @@ deliveryRoutes.use(authenticate, requirePermission(PERMISSIONS.DELIVERIES_READ))
 
 deliveryRoutes.get('/', validate({ query: listQuerySchema }), async (req, res) => {
   res.json(await deliveryService.listDeliveries(req.auth, req.validatedQuery));
+});
+
+deliveryRoutes.get('/staff', async (req, res) => {
+  res.json({ users: await deliveryService.listFilterStaff(req.auth) });
 });
 
 deliveryRoutes.get('/:id', byId, async (req, res) => {

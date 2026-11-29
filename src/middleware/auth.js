@@ -25,6 +25,15 @@ export function requirePermission(...codes) {
   };
 }
 
+/** Requires the authenticated user to hold every listed role. */
+export function requireRole(...codes) {
+  return (req, _res, next) => {
+    const roles = req.auth?.roles;
+    if (!roles || !codes.every((code) => roles.includes(code))) return next(forbidden());
+    next();
+  };
+}
+
 /** Allows the request only if `predicate(permissions)` is true. Must run after authenticate. */
 export function requirePermissionWhere(predicate) {
   return (req, _res, next) => {

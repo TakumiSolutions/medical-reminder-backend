@@ -75,11 +75,12 @@ function applyFilters(query, { scopeBranchIds, assignedTo, search }) {
 }
 
 export async function list({ status, scopeBranchIds, assignedTo, search, limit, offset }) {
-  const query = applyFilters(baseQuery(), { scopeBranchIds, assignedTo, search }).where('deliveries.status', status);
+  const query = applyFilters(baseQuery(), { scopeBranchIds, assignedTo, search });
+  if (status !== 'all') query.where('deliveries.status', status);
   const [{ total }] = await query.clone().count({ total: '*' });
   const rows = await query
     .select(COLUMNS)
-    // Open work oldest first; finished work newest first.
+    // Active queues oldest first; other views newest first.
     .orderBy('deliveries.updated_at', status === 'pending' || status === 'out_for_delivery' ? 'asc' : 'desc')
     .orderBy('deliveries.id')
     .limit(limit)
@@ -174,6 +175,32 @@ export async function changeStatus(conn, id, { from, to, note, userId }) {
 
 export async function assign(conn, id, assigneeId) {
   await conn('deliveries').where({ id }).update({ assigned_to: assigneeId, updated_at: conn.fn.now() });
+}
+
+function staffForDeliveryFilter(branchIds) {
+  const query = db('users')
+    .join('user_roles', 'user_roles.user_id', 'users.id')
+    .join('roles', 'roles.id', 'user_roles.role_id')
+    .where('roles.code', 'staff');
+  if (branchIds !== null) {
+    query.whereExists(
+      db('user_branches')
+        .whereColumn('user_branches.user_id', 'users.id')
+        .whereIn('user_branches.branch_id', branchIds),
+    );
+  }
+  return query;
+}
+
+export async function listFilterStaff(branchIds) {
+  const rows = await staffForDeliveryFilter(branchIds)
+    .select('users.id', 'users.full_name', 'users.username')
+    .orderBy(['users.full_name', 'users.username']);
+  return rows.map((row) => ({ id: String(row.id), fullName: row.full_name, username: row.username }));
+}
+
+export function findFilterStaff(branchIds, userId) {
+  return staffForDeliveryFilter(branchIds).where('users.id', userId).first('users.id');
 }
 
 /** Active users assigned to the branch, who can be given a delivery. */

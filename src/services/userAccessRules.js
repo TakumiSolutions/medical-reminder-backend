@@ -1,10 +1,13 @@
 import { hasBranches } from '../config/permissions.js';
 import { badRequest, forbidden } from '../utils/errors.js';
 
+const supportedModuleCodes = (roleDef) =>
+  roleDef.modules.map((module) => module.code).filter((code) => roleDef.code === 'superadmin' || code !== 'audit_logs');
+
 /** Modules of `roleDef` that `actor` may grant or remove. */
 export function grantableModules(actor, roleDef) {
   if (roleDef.allModules) return [];
-  const roleModules = roleDef.modules.map((m) => m.code);
+  const roleModules = supportedModuleCodes(roleDef);
   if (actor.modules === null) return roleModules;
   const own = new Set(actor.modules);
   return roleModules.filter((code) => own.has(code));
@@ -46,7 +49,7 @@ export function resolveAccessAssignment({
 
   let modules = [];
   if (!roleDef.allModules) {
-    const supported = new Set(roleDef.modules.map((m) => m.code));
+    const supported = new Set(supportedModuleCodes(roleDef));
     const grantable = new Set(grantableModules(actor, roleDef));
 
     const unsupported = requestedModules.filter((code) => !supported.has(code));

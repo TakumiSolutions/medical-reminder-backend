@@ -2,8 +2,8 @@ import { hasBranches } from '../config/permissions.js';
 import { db } from '../db/knex.js';
 import * as auditRepository from '../repositories/auditRepository.js';
 import * as deliveryRepository from '../repositories/deliveryRepository.js';
-import { badRequest, conflict, notFound } from '../utils/errors.js';
-import { canTransition } from './deliveryRules.js';
+import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
+import { canTransition, canViewTeamDeliveries } from './deliveryRules.js';
 
 const STATUS_LABEL = {
   pending: 'Pending',
@@ -14,8 +14,21 @@ const STATUS_LABEL = {
 };
 const FINAL = new Set(['delivered', 'cancelled']);
 
-export async function listDeliveries(auth, { status, mine, search, page, pageSize }) {
-  const filters = { scopeBranchIds: auth.branchIds, assignedTo: mine ? auth.user.id : undefined, search };
+const staffScope = (auth) => auth.roles.includes('superadmin') ? null : auth.branchIds ?? [];
+
+export function listFilterStaff(auth) {
+  if (!canViewTeamDeliveries(auth)) throw forbidden();
+  return deliveryRepository.listFilterStaff(staffScope(auth));
+}
+
+export async function listDeliveries(auth, { status, mine, assignedTo, search, page, pageSize }) {
+  if (!canViewTeamDeliveries(auth) || mine) {
+    assignedTo = auth.user.id;
+  } else if (assignedTo) {
+    const staff = await deliveryRepository.findFilterStaff(staffScope(auth), assignedTo);
+    if (!staff) throw badRequest('Choose a staff member you can view.');
+  }
+  const filters = { scopeBranchIds: auth.branchIds, assignedTo, search };
   const [{ items, total }, counts] = await Promise.all([
     deliveryRepository.list({ ...filters, status, limit: pageSize, offset: (page - 1) * pageSize }),
     deliveryRepository.countByStatus(filters),
@@ -23,9 +36,13 @@ export async function listDeliveries(auth, { status, mine, search, page, pageSiz
   return { items, counts, page, pageSize, total };
 }
 
+function canViewDelivery(auth, branchId, assignedTo) {
+  return hasBranches(auth, [branchId]) && (canViewTeamDeliveries(auth) || String(assignedTo) === auth.user.id);
+}
+
 async function loadVisible(auth, id, conn = db) {
   const delivery = await deliveryRepository.findById(id, conn);
-  if (!delivery || !hasBranches(auth, [delivery.branch.id])) throw notFound('Delivery not found.');
+  if (!delivery || !canViewDelivery(auth, delivery.branch.id, delivery.assignedTo?.id)) throw notFound('Delivery not found.');
   return delivery;
 }
 
@@ -39,11 +56,11 @@ export async function listAssignees(auth, id) {
 
 /** Assigns (or, with null, unassigns) the delivery person. */
 export async function assign(auth, id, { userId }) {
-  await db.transaction(async (trx) => {
+  return db.transaction(async (trx) => {
     const locked = await deliveryRepository.lock(trx, id);
-    if (!locked || !hasBranches(auth, [locked.branch_id])) throw notFound('Delivery not found.');
+    if (!locked || !canViewDelivery(auth, locked.branch_id, locked.assigned_to)) throw notFound('Delivery not found.');
     if (FINAL.has(locked.status)) throw conflict(`This delivery is ${STATUS_LABEL[locked.status].toLowerCase()}.`);
-    if (String(locked.assigned_to ?? '') === String(userId ?? '')) return;
+    if (String(locked.assigned_to ?? '') === String(userId ?? '')) return deliveryRepository.findById(id, trx);
 
     let assignee = null;
     if (userId) {
@@ -64,15 +81,15 @@ export async function assign(auth, id, { userId }) {
       },
       trx,
     );
+    return deliveryRepository.findById(id, trx);
   });
-  return loadVisible(auth, id);
 }
 
 /** Moves the delivery to its next status; failing needs a reason. */
 export async function changeStatus(auth, id, { status, note }) {
   await db.transaction(async (trx) => {
     const locked = await deliveryRepository.lock(trx, id);
-    if (!locked || !hasBranches(auth, [locked.branch_id])) throw notFound('Delivery not found.');
+    if (!locked || !canViewDelivery(auth, locked.branch_id, locked.assigned_to)) throw notFound('Delivery not found.');
     if (locked.status === status) throw conflict(`Already ${STATUS_LABEL[status].toLowerCase()}.`);
     if (!canTransition(locked.method, locked.status, status)) {
       throw conflict(`Cannot change from ${STATUS_LABEL[locked.status]} to ${STATUS_LABEL[status]}.`);

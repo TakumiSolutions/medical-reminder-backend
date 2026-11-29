@@ -1,4 +1,4 @@
-# Pharmacy Platform — API
+# Shivam Medical Group — API
 
 Node.js + Express REST API backed by MySQL for the Pharmacy Reminder, WhatsApp Marketing & Order Management Platform (Central and Speedwell branches).
 

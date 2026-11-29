@@ -16,6 +16,8 @@ const TRANSITIONS = {
 
 export const DELIVERY_STATUSES = ['pending', 'out_for_delivery', 'delivered', 'failed', 'cancelled'];
 
+export const canViewTeamDeliveries = ({ roles }) => roles.includes('admin') || roles.includes('superadmin');
+
 export function canTransition(method, from, to) {
   return TRANSITIONS[method]?.[from]?.includes(to) ?? false;
 }
