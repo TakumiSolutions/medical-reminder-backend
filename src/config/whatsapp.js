@@ -16,6 +16,7 @@ export function whatsappConfigFor(branchCode, source = process.env) {
     accessToken,
     templateName: read('TEMPLATE_NAME') ?? env.WHATSAPP_TEMPLATE_NAME,
     billTemplateName: read('BILL_TEMPLATE_NAME') ?? env.WHATSAPP_BILL_TEMPLATE_NAME,
+    deliveryTemplateName: read('DELIVERY_TEMPLATE_NAME') ?? env.WHATSAPP_DELIVERY_TEMPLATE_NAME,
     language: read('TEMPLATE_LANGUAGE') ?? env.WHATSAPP_TEMPLATE_LANGUAGE,
   };
 }

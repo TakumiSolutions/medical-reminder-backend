@@ -1,5 +1,6 @@
 import { db } from '../db/knex.js';
 import { toIsoDate } from '../utils/dates.js';
+import { toPercent } from './customerRepository.js';
 import { loadItems as loadDeliveryItems } from './deliveryRepository.js';
 
 const LAST_DATE = '(SELECT MAX(r.scheduled_date) FROM reminders r WHERE r.cycle_id = reminder_cycles.id)';
@@ -31,7 +32,13 @@ function toCycle(row, remindersByCycle, today, deliveriesByCycle = new Map(), bi
   const lastDate = reminders.at(-1)?.scheduledDate ?? null;
   return {
     id: String(row.id),
-    customer: { id: String(row.customer_id), fullName: row.full_name, mobile: row.mobile, address: row.address },
+    customer: {
+      id: String(row.customer_id),
+      fullName: row.full_name,
+      mobile: row.mobile,
+      address: row.address,
+      discountPercent: toPercent(row.discount_percent),
+    },
     branch: { id: row.branch_id, name: row.branch_name },
     medicine: row.medicine,
     // 'pending_order': an out-of-stock medicine ordered directly, with no reminder dates.
@@ -141,6 +148,7 @@ const CYCLE_COLUMNS = [
   'customers.full_name',
   'customers.mobile',
   'customers.address',
+  'customers.discount_percent',
   'branches.name as branch_name',
   'agent_bills.bill_no',
   'agent_bills.remarks as bill_remarks',

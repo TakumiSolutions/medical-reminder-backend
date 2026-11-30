@@ -199,10 +199,29 @@ describe('createPendingOrderSchema', () => {
     assert.equal(createPendingOrderSchema.safeParse({ ...base, delivery: { ...delivery, address: '12 MG Road' } }).success, true);
   });
 
-  it('requires a quantity, a patient type and a valid mobile', () => {
+  it('requires a quantity and a valid mobile; patient type is optional', () => {
     const noQty = { ...base, delivery: { method: 'pickup', items: [{ medicine: 'TELMA 40' }] } };
     assert.equal(createPendingOrderSchema.safeParse(noQty).success, false);
-    assert.equal(createPendingOrderSchema.safeParse({ ...base, patientType: undefined }).success, false);
+    assert.equal(createPendingOrderSchema.safeParse({ ...base, patientType: undefined }).success, true);
     assert.equal(createPendingOrderSchema.safeParse({ ...base, mobile: '12345' }).success, false);
+  });
+});
+
+describe('deliveryTemplateParams', () => {
+  it('fills the delivery template in the configured order', async () => {
+    const { deliveryTemplateParams } = await import('../src/services/deliveryService.js');
+    const delivery = {
+      method: 'delivery',
+      address: '12 MG Road',
+      medicine: 'TELMA 40',
+      items: [{ medicine: 'TELMA 40', quantity: 2 }, { medicine: 'DOLO 650', quantity: 1 }],
+      customer: { fullName: 'Asha Patel', mobile: '+919876543210' },
+      branch: { name: 'Central' },
+    };
+    const order = ['staff', 'customer', 'mobile', 'address', 'medicines'];
+    assert.deepEqual(deliveryTemplateParams(delivery, { fullName: 'Ravi' }, order), [
+      'Ravi', 'Asha Patel', '+919876543210', '12 MG Road', 'TELMA 40 x 2, DOLO 650 x 1',
+    ]);
+    assert.equal(deliveryTemplateParams({ ...delivery, method: 'pickup', address: null }, { fullName: 'Ravi' }, ['address'])[0], 'Store pickup');
   });
 });

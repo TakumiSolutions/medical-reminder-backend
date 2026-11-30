@@ -1,3 +1,4 @@
+import { normalizeIndianMobile } from '../utils/phone.js';
 import { z } from 'zod';
 import { ROLE_CODES } from '../config/permissions.js';
 
@@ -43,9 +44,26 @@ export const listUsersQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+// Optional mobile (delivery staff get WhatsApp messages on it); empty clears it.
+const mobileField = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((value, ctx) => {
+    if (value === undefined) return undefined;
+    if (!value) return null;
+    const result = normalizeIndianMobile(value);
+    if (!result.ok) {
+      ctx.addIssue({ code: 'custom', message: result.error });
+      return z.NEVER;
+    }
+    return result.value;
+  });
+
 export const createUserSchema = z.object({
   username: usernameField,
   fullName: fullNameField,
+  mobile: mobileField,
   password: newPasswordField,
   role: roleField,
   branchIds: branchIdsField.default([]),
@@ -55,12 +73,13 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z
   .object({
     fullName: fullNameField.optional(),
+    mobile: mobileField,
     isActive: z.boolean().optional(),
     role: roleField.optional(),
     branchIds: branchIdsField.optional(),
     modules: modulesField.optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, { message: 'No changes supplied.' });
+  .refine((value) => Object.values(value).some((v) => v !== undefined), { message: 'No changes supplied.' });
 
 export const resetPasswordSchema = z.object({
   password: newPasswordField,

@@ -89,6 +89,11 @@ export function sendTemplate(config, { mobile, params }) {
   return post(config, templateMessage({ mobile, templateName: config.templateName, language: config.language, params }));
 }
 
+/** Sends the branch's delivery-assigned template to the delivery person. */
+export function sendDeliveryTemplate(config, { mobile, params }) {
+  return post(config, templateMessage({ mobile, templateName: config.deliveryTemplateName, language: config.language, params }));
+}
+
 /**
  * Uploads a PDF to WhatsApp (kept by Meta for 30 days).
  * @returns {Promise<string>} the media id

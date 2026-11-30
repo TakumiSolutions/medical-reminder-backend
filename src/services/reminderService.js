@@ -302,7 +302,7 @@ export async function createPendingOrder(auth, { branchId, fullName, mobile, pat
         customerId: customer.id,
         branchId,
         medicine,
-        patientType,
+        patientType: patientType ?? null,
         startDate: now,
         userId: auth.user.id,
       });
@@ -313,7 +313,11 @@ export async function createPendingOrder(auth, { branchId, fullName, mobile, pat
           entityType: 'customer',
           entityId: customer.id,
           branchId,
-          details: { medicine, patientType: PATIENT_TYPE_LABEL[patientType], ...(customer.existed || { newCustomer: true }) },
+          details: {
+            medicine,
+            ...(patientType && { patientType: PATIENT_TYPE_LABEL[patientType] }),
+            ...(customer.existed || { newCustomer: true }),
+          },
         },
         trx,
       );

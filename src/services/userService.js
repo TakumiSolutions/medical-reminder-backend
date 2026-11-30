@@ -67,7 +67,7 @@ async function loadAssignmentContext(trx) {
   return { roleDefs, activeBranchIds: branches.map((b) => b.id) };
 }
 
-export async function createUser(auth, { username, fullName, password, role, branchIds, modules }) {
+export async function createUser(auth, { username, fullName, mobile, password, role, branchIds, modules }) {
   if (!canManageRoles(auth.permissions, [role])) {
     throw forbidden('You are not allowed to create accounts with that role.');
   }
@@ -85,7 +85,7 @@ export async function createUser(auth, { username, fullName, password, role, bra
       });
 
       if (await userRepository.usernameExists(username, trx)) throw conflict(USERNAME_TAKEN);
-      const newId = await userRepository.insert(trx, { username, fullName, passwordHash, createdBy: auth.user.id });
+      const newId = await userRepository.insert(trx, { username, fullName, mobile, passwordHash, createdBy: auth.user.id });
       await userRepository.setRoles(trx, newId, [role]);
       await accessRepository.setUserBranches(trx, newId, access.branchIds);
       await accessRepository.setUserModules(trx, newId, access.modules);
@@ -95,7 +95,7 @@ export async function createUser(auth, { username, fullName, password, role, bra
           action: 'user.created',
           entityType: 'user',
           entityId: newId,
-          details: { username, fullName, role, ...access },
+          details: { username, fullName, ...(mobile && { mobile }), role, ...access },
         },
         trx,
       );
@@ -148,6 +148,9 @@ export async function updateUser(auth, id, patch) {
     if (patch.fullName !== undefined && patch.fullName !== target.fullName) {
       changes.fullName = { from: target.fullName, to: patch.fullName };
     }
+    if (patch.mobile !== undefined && patch.mobile !== target.mobile) {
+      changes.mobile = { from: target.mobile, to: patch.mobile };
+    }
     if (patch.isActive !== undefined && patch.isActive !== target.isActive) {
       changes.isActive = { from: target.isActive, to: patch.isActive };
     }
@@ -179,7 +182,7 @@ export async function updateUser(auth, id, patch) {
 
     if (Object.keys(changes).length === 0) return;
 
-    await userRepository.update(trx, id, { fullName: patch.fullName, isActive: patch.isActive });
+    await userRepository.update(trx, id, { fullName: patch.fullName, mobile: patch.mobile, isActive: patch.isActive });
     if (roleChanging) await userRepository.setRoles(trx, id, [patch.role]);
     if (changes.branchIds) await accessRepository.setUserBranches(trx, id, access.branchIds);
     if (changes.modules) await accessRepository.setUserModules(trx, id, access.modules);

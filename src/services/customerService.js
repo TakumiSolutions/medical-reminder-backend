@@ -9,7 +9,7 @@ import { todayIn } from '../utils/dates.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 
 const MOBILE_TAKEN = 'Another customer already has this mobile number.';
-const EDITABLE_FIELDS = ['fullName', 'mobile', 'address', 'usualDoctor', 'notes'];
+const EDITABLE_FIELDS = ['fullName', 'mobile', 'address', 'usualDoctor', 'notes', 'discountPercent'];
 
 /** Customers are visible to users with access to at least one of their branches. */
 function isVisibleTo(auth, customer) {
@@ -58,7 +58,10 @@ export async function getCustomer(auth, id) {
 /** The customer's Prompt bills (matched by mobile) at the caller's branches, newest first. */
 export async function listCustomerBills(auth, id) {
   const customer = await getCustomer(auth, id);
-  return { customer: { id: customer.id, fullName: customer.fullName, mobile: customer.mobile }, ...(await listBillsForMobile(auth, customer.mobile)) };
+  return {
+    customer: { id: customer.id, fullName: customer.fullName, mobile: customer.mobile, discountPercent: customer.discountPercent },
+    ...(await listBillsForMobile(auth, customer.mobile)),
+  };
 }
 
 /** Medicine names for the filter, limited to the caller's branches. */

@@ -8,6 +8,7 @@ const COLUMNS = [
   'customers.address',
   'customers.usual_doctor',
   'customers.notes',
+  'customers.discount_percent',
   'customers.created_at',
   'customers.updated_at',
 ];
@@ -18,7 +19,11 @@ const FIELD_COLUMNS = {
   address: 'address',
   usualDoctor: 'usual_doctor',
   notes: 'notes',
+  discountPercent: 'discount_percent',
 };
+
+/** DECIMAL column (string) as a number, or null. */
+export const toPercent = (value) => (value == null ? null : Number(value));
 
 function toCustomer(row, branchesById, medicinesById = new Map()) {
   return {
@@ -28,6 +33,8 @@ function toCustomer(row, branchesById, medicinesById = new Map()) {
     address: row.address,
     usualDoctor: row.usual_doctor,
     notes: row.notes,
+    // Special customer: their discount in percent; null for a regular customer.
+    discountPercent: toPercent(row.discount_percent),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     branches: branchesById.get(String(row.id)) ?? [],
@@ -133,7 +140,7 @@ export async function lockById(conn, id) {
 export async function findByMobiles(mobiles) {
   const result = new Map();
   for (let i = 0; i < mobiles.length; i += 1000) {
-    const rows = await db('customers').whereIn('mobile', mobiles.slice(i, i + 1000)).select('id', 'mobile');
+    const rows = await db('customers').whereIn('mobile', mobiles.slice(i, i + 1000)).select('id', 'mobile', 'discount_percent');
     if (rows.length === 0) continue;
     const links = await db('customer_branches')
       .whereIn('customer_id', rows.map((r) => r.id))
@@ -141,6 +148,7 @@ export async function findByMobiles(mobiles) {
     for (const row of rows) {
       result.set(row.mobile, {
         id: String(row.id),
+        discountPercent: toPercent(row.discount_percent),
         branchIds: links.filter((l) => String(l.customer_id) === String(row.id)).map((l) => l.branch_id),
       });
     }

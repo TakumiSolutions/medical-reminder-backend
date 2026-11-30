@@ -1,5 +1,6 @@
 import { db } from '../db/knex.js';
 import { DELIVERY_STATUSES } from '../services/deliveryRules.js';
+import { toPercent } from './customerRepository.js';
 
 const toNumber = (value) => (value == null ? null : Number(value));
 
@@ -20,7 +21,7 @@ function toDelivery(row, itemsByDelivery = new Map()) {
   return {
     id: String(row.id),
     reminderId: row.reminder_cycle_id ? String(row.reminder_cycle_id) : null,
-    customer: { id: String(row.customer_id), fullName: row.full_name, mobile: row.mobile },
+    customer: { id: String(row.customer_id), fullName: row.full_name, mobile: row.mobile, discountPercent: toPercent(row.discount_percent) },
     branch: { id: row.branch_id, name: row.branch_name },
     medicine: row.medicine ?? null,
     // What was ordered; empty for orders recorded before items were entered.
@@ -48,6 +49,7 @@ const COLUMNS = [
   'deliveries.*',
   'customers.full_name',
   'customers.mobile',
+  'customers.discount_percent',
   'branches.name as branch_name',
   'reminder_cycles.medicine',
   'assignee.full_name as assigned_name',
@@ -208,7 +210,7 @@ export async function listAssignableUsers(branchId, conn = db) {
   const rows = await conn('users')
     .join('user_branches', 'user_branches.user_id', 'users.id')
     .where({ 'user_branches.branch_id': branchId, 'users.is_active': true })
-    .select('users.id', 'users.full_name', 'users.username')
+    .select('users.id', 'users.full_name', 'users.username', 'users.mobile')
     .orderBy('users.full_name');
-  return rows.map((r) => ({ id: String(r.id), fullName: r.full_name, username: r.username }));
+  return rows.map((r) => ({ id: String(r.id), fullName: r.full_name, username: r.username, mobile: r.mobile ?? null }));
 }

@@ -87,6 +87,8 @@ function toBill(row, medicines, cloudByMobile, branchId, remindersByCycle) {
     customerId: atThisBranch ? cloud.id : null,
     // A cloud customer at another branch only; adding links them to this branch.
     customerAtOtherBranch: Boolean(cloud) && !atThisBranch,
+    // Special customer's discount (percent), whichever branch they belong to.
+    discountPercent: cloud?.discountPercent ?? null,
   };
 }
 

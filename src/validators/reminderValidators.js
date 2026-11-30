@@ -80,7 +80,8 @@ export const createPendingOrderSchema = z.object({
   branchId: z.number({ error: 'Select the branch.' }).int().positive(),
   fullName: customerFields.fullName,
   mobile: customerFields.mobile,
-  patientType: z.enum(['reminder', 'walk_in'], { error: 'Select reminder patient or walk-in patient.' }),
+  // No longer asked on the form; kept for older clients.
+  patientType: z.enum(['reminder', 'walk_in']).optional(),
   delivery: z.discriminatedUnion('method', [
     z.object({
       method: z.literal('delivery'),

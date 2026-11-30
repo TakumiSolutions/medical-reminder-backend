@@ -4,6 +4,7 @@ const PUBLIC_COLUMNS = [
   'users.id',
   'users.username',
   'users.full_name',
+  'users.mobile',
   'users.is_active',
   'users.last_login_at',
   'users.created_at',
@@ -16,6 +17,7 @@ function toUser(row, related) {
     id: key,
     username: row.username,
     fullName: row.full_name,
+    mobile: row.mobile ?? null,
     isActive: Boolean(row.is_active),
     lastLoginAt: row.last_login_at,
     createdAt: row.created_at,
@@ -103,10 +105,11 @@ export async function usernameExists(username, conn = db) {
   return Boolean(await conn('users').where({ username }).first('id'));
 }
 
-export async function insert(conn, { username, fullName, passwordHash, createdBy }) {
+export async function insert(conn, { username, fullName, mobile = null, passwordHash, createdBy }) {
   const [id] = await conn('users').insert({
     username,
     full_name: fullName,
+    mobile,
     password_hash: passwordHash,
     created_by: createdBy,
   });
@@ -116,6 +119,7 @@ export async function insert(conn, { username, fullName, passwordHash, createdBy
 export async function update(conn, id, fields) {
   const columns = {};
   if (fields.fullName !== undefined) columns.full_name = fields.fullName;
+  if (fields.mobile !== undefined) columns.mobile = fields.mobile;
   if (fields.isActive !== undefined) columns.is_active = fields.isActive;
   if (fields.passwordHash !== undefined) columns.password_hash = fields.passwordHash;
   if (Object.keys(columns).length === 0) return;

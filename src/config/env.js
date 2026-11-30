@@ -105,6 +105,23 @@ const envSchema = z.object({
       }
       return params;
     }),
+  // Sent to the delivery person when a delivery is assigned to them: an approved template
+  // whose body {{1}}, {{2}}, … are filled in this order. A branch may override the name with
+  // WHATSAPP_<BRANCH CODE>_DELIVERY_TEMPLATE_NAME.
+  WHATSAPP_DELIVERY_TEMPLATE_NAME: z.string().min(1).default('delivery_assigned'),
+  WHATSAPP_DELIVERY_TEMPLATE_PARAMS: z
+    .string()
+    .default('staff,customer,mobile,address,medicines')
+    .transform((value, ctx) => {
+      const allowed = ['staff', 'customer', 'mobile', 'address', 'medicines', 'branch'];
+      const params = value.split(',').map((p) => p.trim()).filter(Boolean);
+      const unknown = params.filter((p) => !allowed.includes(p));
+      if (unknown.length) {
+        ctx.addIssue({ code: 'custom', message: `Unknown delivery template params: ${unknown.join(', ')} (use ${allowed.join(', ')}).` });
+        return z.NEVER;
+      }
+      return params;
+    }),
   // Store name printed at the top of bill PDFs. Each branch may add lines under it with
   // BILL_<BRANCH CODE>_HEADER, lines separated by "|" (address, phone, GSTIN, DL no.).
   BILL_STORE_NAME: z.string().trim().min(1).default('Shivam Medical Store'),

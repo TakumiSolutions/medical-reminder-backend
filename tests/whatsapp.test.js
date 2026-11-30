@@ -22,6 +22,7 @@ describe('WhatsApp branch config', () => {
       accessToken: 'EAAG-central',
       templateName: 'medicine_reminder',
       billTemplateName: 'bill_copy',
+      deliveryTemplateName: 'delivery_assigned',
       language: 'en',
     });
   });
