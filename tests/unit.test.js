@@ -47,12 +47,19 @@ describe('user management permissions', () => {
 });
 
 describe('user validators', () => {
-  const valid = { username: '  Jane.Doe ', fullName: ' Jane Doe ', password: 'longenough', role: 'staff' };
+  const valid = { username: '  Jane.Doe ', fullName: ' Jane Doe ', password: 'longenough', role: 'staff', mobile: '9876543210' };
 
   it('normalizes username and trims full name', () => {
     const parsed = createUserSchema.parse(valid);
     assert.equal(parsed.username, 'jane.doe');
     assert.equal(parsed.fullName, 'Jane Doe');
+  });
+
+  it('requires a mobile number for new users', () => {
+    const withoutMobile = { ...valid };
+    delete withoutMobile.mobile;
+    assert.equal(createUserSchema.safeParse(withoutMobile).success, false);
+    assert.equal(createUserSchema.safeParse({ ...valid, mobile: '' }).success, false);
   });
 
   it('rejects unknown roles, short passwords and bad usernames', () => {

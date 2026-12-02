@@ -12,7 +12,7 @@ export async function loadItems(deliveryIds, conn = db) {
   for (const row of rows) {
     const key = String(row.delivery_id);
     if (!map.has(key)) map.set(key, []);
-    map.get(key).push({ medicine: row.medicine, quantity: toNumber(row.quantity) });
+    map.get(key).push({ medicine: row.medicine, dosage: row.dosage ?? null, quantity: toNumber(row.quantity) });
   }
   return map;
 }
@@ -160,7 +160,7 @@ export async function create(conn, { reminderCycleId, customerId, branchId, meth
   });
   if (items.length) {
     await conn('delivery_items').insert(
-      items.map((item, index) => ({ delivery_id: id, line_no: index + 1, medicine: item.medicine, quantity: item.quantity })),
+      items.map((item, index) => ({ delivery_id: id, line_no: index + 1, medicine: item.medicine, dosage: item.dosage ?? null, quantity: item.quantity })),
     );
   }
   await addHistory(conn, { deliveryId: id, from: null, to: 'pending', userId });

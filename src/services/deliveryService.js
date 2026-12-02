@@ -101,7 +101,7 @@ export async function assign(auth, id, { userId }) {
 
 const orderText = (delivery) =>
   delivery.items.length
-    ? delivery.items.map((i) => `${i.medicine} x ${i.quantity}`).join(', ')
+    ? delivery.items.map((i) => `${i.medicine}${i.dosage ? ` (${i.dosage})` : ''} x ${i.quantity}`).join(', ')
     : (delivery.medicine ?? '-');
 
 /** Template body parameters, in the order set by WHATSAPP_DELIVERY_TEMPLATE_PARAMS. */

@@ -1,6 +1,29 @@
 // Each branch's printed Cash Memo (from the stores' own bill books), redrawn for bill PDFs.
 // Keyed by branch code. Texts are copied from the printed memos; keep them in sync with them.
 
+// Back of the memo (offers and WhatsApp ordering), added after the bill when it is sent on
+// WhatsApp; not printed. The same card is used for every branch. *…* marks red bold words.
+const BACK = {
+  title: 'મોટા બીલ પર મોટું ડિસ્કાઉન્ટ',
+  badge: ':: અમારી સુવિધાઓ ::',
+  points: [
+    'રૂ. ૩૦૦ કે તેથી વધુ કિંમત પર હોમ ડિલિવરી *ફ્રી*',
+    '*ફ્રી* હોમ ડિલિવરીનો સમય સવારે ૯ થી રાત્રે ૧૦ વાગ્યા સુધી.',
+    'એલોપેથીક, આર્યુવેદિક દવાઓ તથા સર્જીકલ વસ્તુઓ પર મહતમ ડિસ્કાઉન્ટ.',
+    'કેન્સરની દવાઓ પર પણ મહતમ ડિસ્કાઉન્ટ.',
+    'જેનેરીક દવાઓ પર પણ મહતમ ડિસ્કાઉન્ટ.',
+  ],
+  whatsapp: '9090 5252 08',
+  orderLines: ['દવાનું પ્રિસ્ક્રીપ્શન WHATSAPP', 'કરી ઘરે બેઠા *ફ્રી* ડીલીવરી મેળવો.'],
+  picture: 'speedwell-back-scooter.png',
+  account: 'Shivam Medical Store',
+  accountNote: 'WhatsApp business account',
+  // The WhatsApp business link in the printed QR code (decoded from it).
+  qrUrl: 'https://wa.me/message/REGML33T6RYUD1?src=qr',
+  qrLines: ['પ્રિસ્ક્રીપ્શન WHATSAPP', 'કરવા માટે આ QR કોડ સ્કેન કરો.'],
+  red: '#e2231a',
+};
+
 const CENTRAL = {
   // Shivam Medical Centre: orange and maroon on cream paper.
   paper: '#fffaf4',
@@ -29,6 +52,7 @@ const CENTRAL = {
   bullet: '#ec7a1c',
   hours: { box: '#ec7a1c', boxText: '#ffffff', rest: '#9a4652', restBg: null },
   forLine: 'For, SHIVAM MEDICAL CENTRE',
+  back: BACK,
 };
 
 const SPEEDWELL = {
@@ -59,28 +83,7 @@ const SPEEDWELL = {
   bullet: '#2e9e4f',
   hours: { box: '#7c5cad', boxText: '#ffffff', rest: '#2b2b2b', restBg: '#e4e4e4' },
   forLine: 'For, SHIVAM MEDICAL STORE',
-  // Back of the memo (offers and WhatsApp ordering), added after the bill when it is sent on
-  // WhatsApp; not printed. *…* marks red bold words. The printed back's first offer
-  // ("રૂ. ૩૦૦ કે તેથી વધુ કિંમત પર હોમ ડિલિવરી ફ્રી") is crossed out by hand, so it is left out.
-  back: {
-    title: 'મોટા બીલ પર મોટું ડિસ્કાઉન્ટ',
-    badge: ':: અમારી સુવિધાઓ ::',
-    points: [
-      '*ફ્રી* હોમ ડિલિવરીનો સમય સવારે ૯ થી રાત્રે ૧૦ વાગ્યા સુધી.',
-      'એલોપેથીક, આર્યુવેદિક દવાઓ તથા સર્જીકલ વસ્તુઓ પર મહતમ ડિસ્કાઉન્ટ.',
-      'કેન્સરની દવાઓ પર પણ મહતમ ડિસ્કાઉન્ટ.',
-      'જેનેરીક દવાઓ પર પણ મહતમ ડિસ્કાઉન્ટ.',
-    ],
-    whatsapp: '9090 5252 08',
-    orderLines: ['દવાનું પ્રિસ્ક્રીપ્શન WHATSAPP', 'કરી ઘરે બેઠા *ફ્રી* ડીલીવરી મેળવો.'],
-    picture: 'speedwell-back-scooter.png',
-    account: 'Shivam Medical Store',
-    accountNote: 'WhatsApp business account',
-    // The WhatsApp business link in the printed QR code (decoded from it).
-    qrUrl: 'https://wa.me/message/REGML33T6RYUD1?src=qr',
-    qrLines: ['પ્રિસ્ક્રીપ્શન WHATSAPP', 'કરવા માટે આ QR કોડ સ્કેન કરો.'],
-    red: '#e2231a',
-  },
+  back: BACK,
 };
 
 const TEMPLATES = { central: CENTRAL, speedwell: SPEEDWELL };

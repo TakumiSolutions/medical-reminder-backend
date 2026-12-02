@@ -187,7 +187,7 @@ describe("bills on the branch's Cash Memo", () => {
       assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
       assert.equal(pages(pdf), 1);
     }
-    const long = await billPdfFor({ ...bill, items: Array.from({ length: 40 }, () => bill.items[0]) });
+    const long = await billPdfFor({ ...bill, items: Array.from({ length: 40 }, () => bill.items[0]) }, { backPage: false });
     assert.equal(pages(long), 3);
   });
 
@@ -195,8 +195,10 @@ describe("bills on the branch's Cash Memo", () => {
     const speedwell = { ...bill, branch: { ...bill.branch, code: 'speedwell' } };
     assert.equal(pages(await billPdfFor(speedwell)), 2);
     assert.equal(pages(await billPdfFor(speedwell, { backPage: false })), 1);
-    // Central has no back page yet.
-    assert.equal(pages(await billPdfFor({ ...bill, branch: { ...bill.branch, code: 'central' } })), 1);
+    // Central gets the same back page.
+    const central = { ...bill, branch: { ...bill.branch, code: 'central' } };
+    assert.equal(pages(await billPdfFor(central)), 2);
+    assert.equal(pages(await billPdfFor(central, { backPage: false })), 1);
   });
 
   it('makes memo pages 21 × 11 cm', async () => {

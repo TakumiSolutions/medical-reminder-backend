@@ -63,7 +63,7 @@ const mobileField = z
 export const createUserSchema = z.object({
   username: usernameField,
   fullName: fullNameField,
-  mobile: mobileField,
+  mobile: mobileField.refine((value) => Boolean(value), 'Mobile number is required.'),
   password: newPasswordField,
   role: roleField,
   branchIds: branchIdsField.default([]),

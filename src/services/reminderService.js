@@ -218,7 +218,7 @@ async function createOrderDelivery(trx, auth, cycle, { method, address, saveAddr
       branchId: cycle.branch_id,
       details: {
         medicine: cycle.medicine,
-        items: items.map((i) => `${i.medicine} × ${i.quantity}`),
+        items: items.map((i) => `${i.medicine}${i.dosage ? ` (${i.dosage})` : ''} × ${i.quantity}`),
         method,
         ...(method === 'delivery' && { address }),
       },

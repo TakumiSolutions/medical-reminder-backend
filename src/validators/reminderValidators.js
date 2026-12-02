@@ -54,6 +54,7 @@ const orderItemsField = z
   .array(
     z.object({
       medicine: z.string({ error: 'Enter the medicine name.' }).trim().min(1, 'Enter the medicine name.').max(200),
+      dosage: z.string().trim().max(100, 'Dosage must be at most 100 characters.').nullish().transform((v) => v || null),
       quantity: z
         .number({ error: 'Enter the quantity.' })
         .positive('Must be more than 0.')

@@ -111,7 +111,7 @@ describe('outcome validator', async () => {
       recordOutcomeSchema.parse({ outcome: 'ordered', delivery: { method: 'delivery', address: ' Raiya Road ', items } }),
       {
         outcome: 'ordered',
-        delivery: { method: 'delivery', address: 'Raiya Road', saveAddress: false, items: [{ medicine: 'TELMA 40', quantity: 2 }] },
+        delivery: { method: 'delivery', address: 'Raiya Road', saveAddress: false, items: [{ medicine: 'TELMA 40', dosage: null, quantity: 2 }] },
       },
     );
     assert.equal(recordOutcomeSchema.safeParse({ outcome: 'ordered', delivery: { method: 'pickup', items } }).success, true);
@@ -124,6 +124,14 @@ describe('outcome validator', async () => {
     assert.equal(order([{ medicine: '  ', quantity: 1 }]), false);
     for (const quantity of [0, -1, 1.005, null]) assert.equal(order([{ medicine: 'TELMA 40', quantity }]), false, String(quantity));
     for (const quantity of [1, 1.5, 0.29, 10.01]) assert.equal(order([{ medicine: 'TELMA 40', quantity }]), true, String(quantity));
+  });
+
+  it('keeps an optional dosage on an ordered line', () => {
+    const parsed = recordOutcomeSchema.parse({
+      outcome: 'ordered',
+      delivery: { method: 'pickup', items: [{ medicine: 'TELMA 40', dosage: ' 40 mg, 1-0-0 ', quantity: 1 }] },
+    });
+    assert.equal(parsed.delivery.items[0].dosage, '40 mg, 1-0-0');
   });
 
   it('refused needs a reason', () => {
