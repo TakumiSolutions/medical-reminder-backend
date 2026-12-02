@@ -126,6 +126,10 @@ export async function update(conn, id, fields) {
   await conn('users').where({ id }).update({ ...columns, updated_at: conn.fn.now() });
 }
 
+export async function remove(conn, id) {
+  await conn('users').where({ id }).delete();
+}
+
 export async function touchLastLogin(id) {
   await db('users').where({ id }).update({ last_login_at: db.fn.now() });
 }

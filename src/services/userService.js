@@ -198,6 +198,32 @@ export async function updateUser(auth, id, patch) {
   return userRepository.findById(id);
 }
 
+/** Permanently deletes another user. Their history stays; references to them are cleared. */
+export async function deleteUser(auth, id) {
+  if (id === auth.user.id) throw forbidden('You cannot delete your own account.');
+
+  await db.transaction(async (trx) => {
+    const target = await loadManageableUser(trx, auth, id);
+    if (target.roles.includes('superadmin') && target.isActive) {
+      const activeSuperadmins = await userRepository.lockActiveIdsWithRole(trx, 'superadmin');
+      if (activeSuperadmins.length <= 1) throw conflict('At least one active Superadmin account must remain.');
+    }
+    // Audit first: the log's actor FK is SET NULL, so the entry survives the delete.
+    await auditRepository.record(
+      {
+        actorUserId: auth.user.id,
+        action: 'user.deleted',
+        entityType: 'user',
+        entityId: id,
+        details: { username: target.username, fullName: target.fullName, roles: target.roles },
+      },
+      trx,
+    );
+    await sessionRepository.revokeAllForUser(trx, id);
+    await userRepository.remove(trx, id);
+  });
+}
+
 /** Sets a new password for another user and signs them out everywhere. */
 export async function resetPassword(auth, id, { password }) {
   if (id === auth.user.id) {
