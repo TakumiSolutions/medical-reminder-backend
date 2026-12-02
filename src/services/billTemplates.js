@@ -2,8 +2,7 @@
 // Keyed by branch code. Texts are copied from the printed memos; keep them in sync with them.
 
 // Second page of every bill PDF: the memo's printed back (offers, in Gujarati as printed, and
-// the WhatsApp ordering QR code) with each branch's details where the printed back has the
-// WhatsApp number: name, big phone number and clickable location, call and WhatsApp buttons.
+// the title) with each branch's details where the printed back has the WhatsApp number: name, big phone number and clickable location, call and WhatsApp buttons.
 // The PDF is for saving and sending, not for printing. `tel` is the dialling form of `phone`;
 // `wa` opens a WhatsApp chat with the branch. *…* marks red bold words.
 const BRANCH_PAGE = {
@@ -16,16 +15,12 @@ const BRANCH_PAGE = {
     'કેન્સરની દવાઓ પર પણ મહતમ ડિસ્કાઉન્ટ.',
     'જેનેરીક દવાઓ પર પણ મહતમ ડિસ્કાઉન્ટ.',
   ],
-  account: 'Shivam Medical Store',
-  accountNote: 'WhatsApp business account',
-  // The WhatsApp business link in the printed QR code (decoded from it).
-  qrUrl: 'https://wa.me/message/REGML33T6RYUD1?src=qr',
-  qrLines: ['પ્રિસ્ક્રીપ્શન WHATSAPP', 'કરવા માટે આ QR કોડ સ્કેન કરો.'],
   red: '#e2231a',
   branches: [
     {
       name: 'શિવમ મેડીકલ સેન્ટર',
       nameEn: 'Shivam Medical Centre',
+      label: 'Indira Branch',
       phone: '72020 00955',
       tel: '+917202000955',
       wa: 'https://wa.me/917202000955',
@@ -34,6 +29,7 @@ const BRANCH_PAGE = {
     {
       name: 'શિવમ્ મેડીકલ સ્ટોર',
       nameEn: 'Shivam Medical Store',
+      label: 'Speedwell Branch',
       phone: '90905 25208',
       tel: '+919090525208',
       wa: 'https://wa.me/919090525208',
@@ -45,6 +41,11 @@ const BRANCH_PAGE = {
 const CENTRAL = {
   // Shivam Medical Centre: orange and maroon on cream paper.
   paper: '#fffaf4',
+  // Back page in the same orange and maroon: a light orange sheet, cream inside, and the
+  // branch boxes in light orange with an orange border.
+  backPaper: '#fbe3cc',
+  backFill: '#fffaf4',
+  backBox: { fill: '#fbe3cc', border: '#ec7a1c' },
   accent: '#ec7a1c',
   dark: '#9a4652',
   bar: '#9a4652',
@@ -75,13 +76,22 @@ const CENTRAL = {
 
 const SPEEDWELL = {
   // Shivam Medical Store: pink, purple and black on white paper.
-  paper: '#ffffff',
+  // Light blue sheet around the memo; the memo itself is white with a pale pink item area,
+  // and its back page is pale pink inside the same blue sheet.
+  paper: '#d9e8f7',
+  inner: '#ffffff',
+  backPaper: '#d9e8f7',
+  backFill: '#f9e1ec',
+  // Each branch's details sit in a light blue box with a 3 px border on the back page.
+  backBox: { fill: '#d9e8f7', border: '#6f9fd6' },
   accent: '#e94379',
   dark: '#2b2b2b',
   bar: '#e94379',
   rule: '#3a3a3a',
   label: '#3a3a3a',
   cashMemo: false,
+  // The item rows sit on a pale pink tint, as on the printed memo.
+  rowsBg: '#f9e1ec',
   logo: 'speedwell-logo.png',
   deity: 'speedwell-deity.png',
   nameBox: 'શિવમ્',

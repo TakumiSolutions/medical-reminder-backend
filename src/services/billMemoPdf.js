@@ -1,11 +1,10 @@
 // A bill drawn on the branch's own Cash Memo design (billTemplates.js): header with logo and
 // Gujarati name, coloured column bar, item rows, and the footer with licences, "24 HOURS DAY &
 // NIGHT", who made the bill, and the totals. Pages are 21 × 11 cm, the size of the printed memo.
-// A last page is the memo's back: the offers (Gujarati), the WhatsApp ordering QR code and the
-// branches with their phone numbers and clickable location, call and WhatsApp buttons.
+// A last page is the memo's back: the offers (Gujarati) and the
+// branches with their phone numbers and clickable location, call and WhatsApp links.
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
-import QRCode from 'qrcode';
 
 const asset = (path) => fileURLToPath(new URL(`../assets/bills/${path}`, import.meta.url));
 const FONTS = {
@@ -27,6 +26,8 @@ const TOP = 16;
 const R = W - M;
 const BOTTOM = H - M;
 const FOOTER_H = 84;
+// 1.5 cm in drawing units: the extra width of the coloured sheet at the sides of the back page.
+const BACK_SIDE = (1.5 / 2.54) * 72 / SCALE;
 const ROW_H = 13;
 // Header: patient panel line, where it curves down, and the column bar under it.
 const Y_PANEL = TOP + 15;
@@ -227,6 +228,7 @@ function drawFooter(doc, t, bill, totals) {
 
 function drawRows(doc, t, items, yTop) {
   const yFoot = BOTTOM - FOOTER_H;
+  if (t.rowsBg) doc.rect(M, yTop, R - M, yFoot - yTop).fill(t.rowsBg);
   for (const x of COLUMN_X.slice(1, -1)) doc.moveTo(x, yTop).lineTo(x, yFoot).lineWidth(0.6).strokeColor(t.rule).stroke();
   items.forEach((item, i) => {
     const y = yTop + 5 + i * ROW_H;
@@ -303,21 +305,6 @@ function drawRuns(doc, runs, x, baseline, { width, align = 'left' } = {}) {
   });
 }
 
-/** A QR code of `text`, drawn as squares (sharp at any size), `size` wide at (x, y). */
-function drawQr(doc, text, x, y, size) {
-  const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' });
-  const quiet = 2;
-  const cell = size / (modules.size + 2 * quiet);
-  doc.rect(x, y, size, size).fill('#ffffff');
-  for (let row = 0; row < modules.size; row += 1) {
-    for (let col = 0; col < modules.size; col += 1) {
-      // Slightly oversized squares, so no hairline gaps show between neighbours.
-      if (modules.get(row, col)) doc.rect(x + (col + quiet) * cell, y + (row + quiet) * cell, cell + 0.05, cell + 0.05);
-    }
-  }
-  doc.fill('#000000');
-}
-
 /** Link area for `url` at (x, y, w, h) in drawing units; annotations use page units, not the scaled ones. */
 function addLink(doc, url, x, y, w, h) {
   const tx = (PAGE_W - W * SCALE) / 2;
@@ -325,77 +312,71 @@ function addLink(doc, url, x, y, w, h) {
   doc.link(tx + x * SCALE, ty + y * SCALE, w * SCALE, h * SCALE, url);
 }
 
-// Material-style 24 × 24 icon outlines for the buttons.
+// Material-style 24 × 24 icon outlines for the Location and Call logos.
 const ICON_PIN =
   'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z';
 const ICON_PHONE =
   'M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z';
 
-/** A round white button centred at (cx, cy) with a glyph, linking to `url`, and a label under it. */
-function drawIconButton(doc, { cx, cy, label, url, glyph, red, r = 21 }) {
-  doc.circle(cx, cy, r).fill('#ffffff');
-  if (glyph === 'whatsapp') {
-    const side = r * 1.33;
-    doc.image(asset('images/whatsapp-icon.png'), cx - side / 2, cy - side / 2, { fit: [side, side] });
+/** A clickable logo of `size` centred at (cx, cy): the map pin, the phone, or the WhatsApp icon. */
+function drawLogo(doc, { cx, cy, size, kind, url }) {
+  if (kind === 'whatsapp') {
+    doc.image(asset('images/whatsapp-icon.png'), cx - size / 2, cy - size / 2, { fit: [size, size] });
   } else {
-    const k = (r * 1.2) / 21;
-    doc.save().translate(cx - 12 * k, cy - 12 * k).scale(k).path(glyph === 'pin' ? ICON_PIN : ICON_PHONE).fill(red, 'even-odd').restore();
+    const k = size / 24;
+    const color = kind === 'pin' ? '#ea4335' : '#1f8f3f';
+    doc.save().translate(cx - size / 2, cy - size / 2).scale(k).path(kind === 'pin' ? ICON_PIN : ICON_PHONE).fill(color, 'even-odd').restore();
   }
-  const size = Math.max(7, r * 0.52);
-  drawRuns(doc, [{ text: label, font: 'Helvetica-Bold', size, color: '#ffffff' }], cx - 40, cy + r + size + 3, { width: 80, align: 'center' });
-  addLink(doc, url, cx - r, cy - r, 2 * r, 2 * r + size + 6);
+  addLink(doc, url, cx - size / 2, cy - size / 2, size, size);
 }
 
 /**
- * Second page: the memo's printed back. The Gujarati offers and the WhatsApp ordering QR code
- * are as printed; the branches take the place of the printed WhatsApp number: a red panel
- * each with the name, big phone number and clickable location, call and WhatsApp buttons.
+ * Second page: the memo's printed back. The Gujarati offers are as printed; the branches take
+ * the place of the printed WhatsApp number, as plain text in the same style: the name, big
+ * phone number, and clickable Location, Call and WhatsApp logos. Nothing is highlighted.
+ * `fill` colours the inside of the frame; `inset` widens the sheet around it on both sides;
+ * `box` ({ fill, border }) puts each branch in its own box with a 3 px border; `ink` is the
+ * text and frame colour.
  */
-function drawBranchPage(doc, back) {
-  const dark = '#2b2b2b';
-  doc.rect(M, TOP, R - M, BOTTOM - TOP).lineWidth(1.6).strokeColor(dark).stroke();
-  doc.rect(M + 5, TOP + 5, R - M - 10, BOTTOM - TOP - 10).lineWidth(0.8).strokeColor(dark).stroke();
+function drawBranchPage(doc, back, { fill, inset = 0, box, ink = '#2b2b2b' } = {}) {
+  const dark = ink;
+  const left = M + inset;
+  const right = R - inset;
+  const width = right - left;
+  const mid = (left + right) / 2;
+  if (fill) doc.rect(left, TOP, width, BOTTOM - TOP).fill(fill);
+  doc.rect(left, TOP, width, BOTTOM - TOP).lineWidth(1.6).strokeColor(dark).stroke();
+  doc.rect(left + 5, TOP + 5, width - 10, BOTTOM - TOP - 10).lineWidth(0.8).strokeColor(dark).stroke();
 
-  drawRuns(doc, [{ text: back.title, font: FONTS.gujBold, size: 30, color: back.red }], M, 59, { width: R - M, align: 'center' });
+  drawRuns(doc, [{ text: back.title, font: FONTS.gujBold, size: 30, color: back.red }], left, 59, { width, align: 'center' });
   doc.font(FONTS.gujBold).fontSize(15);
   const badgeWidth = doc.widthOfString(back.badge) + 34;
-  doc.roundedRect((W - badgeWidth) / 2, 76, badgeWidth, 27, 5).fill(dark);
-  drawRuns(doc, [{ text: back.badge, font: FONTS.gujBold, size: 15, color: '#ffffff' }], 0, 95, { width: W, align: 'center' });
+  doc.roundedRect(mid - badgeWidth / 2, 76, badgeWidth, 27, 5).fill(dark);
+  drawRuns(doc, [{ text: back.badge, font: FONTS.gujBold, size: 15, color: '#ffffff' }], left, 95, { width, align: 'center' });
   back.points.forEach((point, i) => {
     const centre = 135 + i * 31;
-    doc.image(asset('images/pointing-hand.png'), 36, centre - 9, { fit: [30, 18] });
-    drawRuns(doc, styledRuns(point, { size: 18, color: dark, red: back.red }), 80, centre + 6, { width: 720 });
+    doc.image(asset('images/pointing-hand.png'), left + 22, centre - 9, { fit: [30, 18] });
+    drawRuns(doc, styledRuns(point, { size: 18, color: dark, red: back.red }), left + 66, centre + 6, { width: width - 88 });
   });
 
-  // Branches: where the printed back has the WhatsApp number, scooter picture and ordering note.
   const gap = 20;
-  const panelW = 272;
-  const panelY = 292;
-  const panelH = 120;
+  const colW = (width - 2 * 22 - gap) / 2;
   back.branches.forEach((branch, i) => {
-    const x = 36 + i * (panelW + gap);
-    const mid = x + panelW / 2;
-    doc.roundedRect(x, panelY, panelW, panelH, 9).fill(back.red);
-    drawRuns(doc, [{ text: branch.name, font: FONTS.gujBold, size: 16, color: '#ffffff' }], x, panelY + 22, { width: panelW, align: 'center' });
-    drawRuns(doc, [{ text: branch.phone, font: 'Helvetica-Bold', size: 34, color: '#ffffff' }], x, panelY + 62, { width: panelW, align: 'center' });
-    const cy = panelY + 86;
+    const x = left + 22 + i * (colW + gap);
+    const cx = x + colW / 2;
+    if (box) {
+      // 3 px = 2.25 pt, in drawing units; the stroke is centred on the edge, so inset by half.
+      const border = (3 * 0.75) / SCALE;
+      doc.roundedRect(x + border / 2, 276, colW - border, 140, 6).lineWidth(border).fillAndStroke(box.fill, box.border);
+    }
+    drawRuns(doc, [{ text: branch.name, font: FONTS.gujBold, size: 32, color: dark }], x, 322, { width: colW, align: 'center' });
+    drawRuns(doc, [{ text: branch.label, font: 'Helvetica-Bold', size: 16, color: '#555555' }], x, 343, { width: colW, align: 'center' });
+    drawRuns(doc, [{ text: branch.phone, font: 'Helvetica-Bold', size: 34, color: dark }], x, 377, { width: colW, align: 'center' });
+    const size = 26;
     const step = 78;
-    drawIconButton(doc, { cx: mid - step, cy, r: 14, label: 'Location', url: branch.mapUrl, glyph: 'pin', red: back.red });
-    drawIconButton(doc, { cx: mid, cy, r: 14, label: 'Call', url: `tel:${branch.tel}`, glyph: 'phone', red: back.red });
-    drawIconButton(doc, { cx: mid + step, cy, r: 14, label: 'WhatsApp', url: branch.wa, glyph: 'whatsapp', red: back.red });
-  });
-
-  // WhatsApp business account and its QR code (right).
-  const col = 618;
-  const colWidth = 174;
-  drawRuns(doc, [{ text: back.account, font: 'Helvetica-Bold', size: 13, color: '#1e1e1e' }], col, 270, { width: colWidth, align: 'center' });
-  drawRuns(doc, [{ text: back.accountNote, font: 'Helvetica', size: 8, color: '#555555' }], col, 282, { width: colWidth, align: 'center' });
-  drawQr(doc, back.qrUrl, col + (colWidth - 90) / 2, 288, 90);
-  back.qrLines.forEach((text, i) => {
-    drawRuns(doc, styledRuns(text, { size: 12, color: back.red, red: back.red }), col - 10, 400 + i * 15, {
-      width: colWidth + 20,
-      align: 'center',
-    });
+    drawLogo(doc, { cx: cx - step, cy: 399, size, kind: 'pin', url: branch.mapUrl });
+    drawLogo(doc, { cx, cy: 399, size, kind: 'phone', url: `tel:${branch.tel}` });
+    drawLogo(doc, { cx: cx + step, cy: 399, size, kind: 'whatsapp', url: branch.wa });
   });
 }
 
@@ -435,14 +416,15 @@ export function renderMemoPdf({ template: t, storeName, bill, backPage = true })
   for (let i = 0; i < Math.max(bill.items.length, 1); i += ROWS_PER_PAGE) pages.push(bill.items.slice(i, i + ROWS_PER_PAGE));
   pages.forEach((items, index) => {
     startPage(doc, t.paper);
+    if (t.inner) doc.rect(M, TOP, R - M, BOTTOM - TOP).fill(t.inner);
     doc.rect(M, TOP, R - M, BOTTOM - TOP).lineWidth(1).strokeColor(t.rule).stroke();
     const yRows = drawHeader(doc, t, bill);
     drawRows(doc, t, items, yRows);
     drawFooter(doc, t, bill, index === pages.length - 1 ? totals : null);
   });
   if (backPage && t.back) {
-    startPage(doc, '#ffffff');
-    drawBranchPage(doc, t.back);
+    startPage(doc, t.backPaper ?? '#ffffff');
+    drawBranchPage(doc, t.back, { fill: t.backFill, inset: t.backPaper ? BACK_SIDE : 0, box: t.backBox, ink: t.dark });
   }
   doc.end();
   return done;
