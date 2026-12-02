@@ -1,7 +1,7 @@
 // A bill drawn on the branch's own Cash Memo design (billTemplates.js): header with logo and
 // Gujarati name, coloured column bar, item rows, and the footer with licences, "24 HOURS DAY &
 // NIGHT", who made the bill, and the totals. Pages are 21 × 11 cm, the size of the printed memo.
-// A branch whose memo has a printed back (offers, WhatsApp ordering) gets it as a last page.
+// A last page lists the branches with their phone numbers and Google Maps links.
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
@@ -265,22 +265,6 @@ function startPage(doc, paper) {
   doc.translate((PAGE_W - W * SCALE) / 2, (PAGE_H - H * SCALE) / 2).scale(SCALE);
 }
 
-/** "*red* words and WHATSAPP" -> text runs: *…* red bold, all-caps Latin words bold. */
-function styledRuns(text, { size, color, red }) {
-  return String(text)
-    .split(/(\*[^*]+\*)/)
-    .filter(Boolean)
-    .flatMap((part) =>
-      part.startsWith('*')
-        ? [{ text: part.slice(1, -1), font: FONTS.gujBold, color: red }]
-        : part
-            .split(/\b([A-Z]{2,})\b/)
-            .filter(Boolean)
-            .map((piece) => ({ text: piece, font: /^[A-Z]{2,}$/.test(piece) ? FONTS.gujBold : FONTS.guj, color })),
-    )
-    .map((run) => ({ size, ...run }));
-}
-
 /**
  * Draws runs side by side on one baseline, shrunk to fit `width` if needed; `align: 'center'`
  * centres them in `width` from `x`.
@@ -317,45 +301,51 @@ function drawQr(doc, text, x, y, size) {
   doc.fill('#000000');
 }
 
-/** The printed back of the memo: offers, WhatsApp number and QR code for ordering. */
-function drawBackPage(doc, back) {
+/** Link area for `url` at (x, y, w, h) in drawing units; annotations use page units, not the scaled ones. */
+function addLink(doc, url, x, y, w, h) {
+  const tx = (PAGE_W - W * SCALE) / 2;
+  const ty = (PAGE_H - H * SCALE) / 2;
+  doc.link(tx + x * SCALE, ty + y * SCALE, w * SCALE, h * SCALE, url);
+}
+
+/** Second page: every branch with its address, phone number and Google Maps link. */
+function drawBranchPage(doc, page) {
   const dark = '#2b2b2b';
   doc.rect(M, TOP, R - M, BOTTOM - TOP).lineWidth(1.6).strokeColor(dark).stroke();
   doc.rect(M + 5, TOP + 5, R - M - 10, BOTTOM - TOP - 10).lineWidth(0.8).strokeColor(dark).stroke();
 
-  drawRuns(doc, [{ text: back.title, font: FONTS.gujBold, size: 30, color: back.red }], M, 59, { width: R - M, align: 'center' });
+  drawRuns(doc, [{ text: page.title, font: FONTS.gujBold, size: 30, color: '#e2231a' }], M, 60, { width: R - M, align: 'center' });
+  drawRuns(doc, [{ text: page.subtitle, font: 'Helvetica-Bold', size: 13, color: '#555555' }], M, 82, { width: R - M, align: 'center' });
 
-  doc.font(FONTS.gujBold).fontSize(15);
-  const badgeWidth = doc.widthOfString(back.badge) + 34;
-  doc.roundedRect((W - badgeWidth) / 2, 76, badgeWidth, 27, 5).fill(dark);
-  drawRuns(doc, [{ text: back.badge, font: FONTS.gujBold, size: 15, color: '#ffffff' }], 0, 95, { width: W, align: 'center' });
+  const gap = 24;
+  const cardW = (W - 2 * 36 - gap) / 2;
+  const cardY = 100;
+  const cardH = 274;
+  page.branches.forEach((branch, i) => {
+    const x = 36 + i * (cardW + gap);
+    doc.roundedRect(x, cardY, cardW, cardH, 8).lineWidth(1.2).strokeColor(branch.color).stroke();
+    doc.roundedRect(x, cardY, cardW, 34, 8).fill(branch.color);
+    doc.rect(x, cardY + 20, cardW, 14).fill(branch.color);
+    drawRuns(doc, [{ text: branch.name, font: FONTS.gujBold, size: 20, color: '#ffffff' }], x, cardY + 25, { width: cardW, align: 'center' });
+    drawRuns(doc, [{ text: branch.nameEn, font: 'Helvetica-Bold', size: 13, color: dark }], x, cardY + 56, { width: cardW, align: 'center' });
 
-  back.points.forEach((point, i) => {
-    const centre = 141 + i * 33;
-    doc.image(asset('images/pointing-hand.png'), 36, centre - 9, { fit: [30, 18] });
-    drawRuns(doc, styledRuns(point, { size: 18, color: dark, red: back.red }), 80, centre + 6, { width: 720 });
+    doc.font(FONTS.guj).fontSize(13).fillColor('#444444');
+    doc.text(branch.address, x + 18, cardY + 68, { width: cardW - 36, align: 'center' });
+
+    drawRuns(doc, [{ text: 'Call: ', font: 'Helvetica', size: 14, color: '#555555' }, { text: branch.phone, font: 'Helvetica-Bold', size: 26, color: dark }], x, cardY + 148, { width: cardW, align: 'center' });
+    addLink(doc, `tel:${branch.tel}`, x + 40, cardY + 124, cardW - 80, 34);
+
+    drawRuns(doc, [{ text: 'Location (Google Maps)', font: 'Helvetica-Bold', size: 11, color: branch.color }], x, cardY + 180, { width: cardW, align: 'center' });
+    drawRuns(doc, [{ text: branch.mapUrl, font: 'Helvetica', size: 11, color: '#1a56c4' }], x, cardY + 196, { width: cardW, align: 'center' });
+    doc.font('Helvetica').fontSize(11);
+    const linkW = doc.widthOfString(branch.mapUrl);
+    doc.moveTo(x + (cardW - linkW) / 2, cardY + 199).lineTo(x + (cardW + linkW) / 2, cardY + 199).lineWidth(0.5).strokeColor('#1a56c4').stroke();
+    addLink(doc, branch.mapUrl, x + (cardW - linkW) / 2, cardY + 184, linkW, 18);
+
+    drawQr(doc, branch.mapUrl, x + (cardW - 62) / 2, cardY + 206, 62);
   });
 
-  // WhatsApp number and ordering note (left), delivery picture (middle).
-  doc.image(asset('images/whatsapp-icon.png'), 46, 308, { fit: [44, 44] });
-  drawRuns(doc, [{ text: back.whatsapp, font: 'Helvetica-Bold', size: 50, color: '#3d3d3d' }], 104, 347, { width: 345 });
-  back.orderLines.forEach((text, i) => {
-    drawRuns(doc, styledRuns(text, { size: 17, color: dark, red: back.red }), 46, 376 + i * 29, { width: 400, align: 'center' });
-  });
-  doc.image(asset(`images/${back.picture}`), 456, 304, { fit: [130, 110], align: 'center', valign: 'center' });
-
-  // WhatsApp business account and its QR code (right).
-  const col = 618;
-  const colWidth = 174;
-  drawRuns(doc, [{ text: back.account, font: 'Helvetica-Bold', size: 13, color: '#1e1e1e' }], col, 238, { width: colWidth, align: 'center' });
-  drawRuns(doc, [{ text: back.accountNote, font: 'Helvetica', size: 8, color: '#555555' }], col, 250, { width: colWidth, align: 'center' });
-  drawQr(doc, back.qrUrl, col + (colWidth - 100) / 2, 256, 100);
-  back.qrLines.forEach((text, i) => {
-    drawRuns(doc, styledRuns(text, { size: 12.5, color: back.red, red: back.red }), col - 10, 378 + i * 17, {
-      width: colWidth + 20,
-      align: 'center',
-    });
-  });
+  drawRuns(doc, [{ text: page.tagline, font: 'Helvetica-Bold', size: 15, color: dark }], M, 400, { width: R - M, align: 'center' });
 }
 
 /**
@@ -401,7 +391,7 @@ export function renderMemoPdf({ template: t, storeName, bill, backPage = true })
   });
   if (backPage && t.back) {
     startPage(doc, '#ffffff');
-    drawBackPage(doc, t.back);
+    drawBranchPage(doc, t.back);
   }
   doc.end();
   return done;

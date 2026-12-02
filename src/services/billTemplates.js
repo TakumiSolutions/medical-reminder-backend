@@ -1,27 +1,33 @@
 // Each branch's printed Cash Memo (from the stores' own bill books), redrawn for bill PDFs.
 // Keyed by branch code. Texts are copied from the printed memos; keep them in sync with them.
 
-// Back of the memo (offers and WhatsApp ordering), added after the bill when it is sent on
-// WhatsApp; not printed. The same card is used for every branch. *…* marks red bold words.
-const BACK = {
-  title: 'મોટા બીલ પર મોટું ડિસ્કાઉન્ટ',
-  badge: ':: અમારી સુવિધાઓ ::',
-  points: [
-    'રૂ. ૩૦૦ કે તેથી વધુ કિંમત પર હોમ ડિલિવરી *ફ્રી*',
-    '*ફ્રી* હોમ ડિલિવરીનો સમય સવારે ૯ થી રાત્રે ૧૦ વાગ્યા સુધી.',
-    'એલોપેથીક, આર્યુવેદિક દવાઓ તથા સર્જીકલ વસ્તુઓ પર મહતમ ડિસ્કાઉન્ટ.',
-    'કેન્સરની દવાઓ પર પણ મહતમ ડિસ્કાઉન્ટ.',
-    'જેનેરીક દવાઓ પર પણ મહતમ ડિસ્કાઉન્ટ.',
+// Second page of every bill PDF: the branches, with phone numbers and Google Maps links.
+// The PDF is for saving and sending, not for printing. `address` is the branch's printed
+// address (Gujarati); `tel` is the dialling form of `phone`.
+const BRANCH_PAGE = {
+  title: 'અમારી શાખાઓ',
+  subtitle: 'Our Branches',
+  tagline: 'Shivam Medical Group – Caring for You, 24×7',
+  branches: [
+    {
+      name: 'શિવમ મેડીકલ સેન્ટર',
+      nameEn: 'Shivam Medical Centre',
+      address: 'પારીતોષ બિલ્ડીંગ, શોપ નં. ૮, ઇન્દીરા સર્કલ, યુનિવર્સીટી રોડ, રાજકોટ.',
+      phone: '72020 00955',
+      tel: '+917202000955',
+      mapUrl: 'https://maps.app.goo.gl/8UKdM1XW6igudCYU6',
+      color: '#ec7a1c',
+    },
+    {
+      name: 'શિવમ્ મેડીકલ સ્ટોર',
+      nameEn: 'Shivam Medical Store',
+      address: 'ગ્રાઉન્ડ ફ્લોર, સ્વયંમ્ કેર, સ્પીડવેલ હાઇટ્સની સામે, સ્પીડવેલ પાર્ટી પ્લોટ પાસે, અંબિકા ટાઉનશીપ મેઇન રોડ, રાજકોટ.',
+      phone: '90905 25208',
+      tel: '+919090525208',
+      mapUrl: 'https://maps.app.goo.gl/dj2gSpU3MZysgVxf7',
+      color: '#e94379',
+    },
   ],
-  whatsapp: '9090 5252 08',
-  orderLines: ['દવાનું પ્રિસ્ક્રીપ્શન WHATSAPP', 'કરી ઘરે બેઠા *ફ્રી* ડીલીવરી મેળવો.'],
-  picture: 'speedwell-back-scooter.png',
-  account: 'Shivam Medical Store',
-  accountNote: 'WhatsApp business account',
-  // The WhatsApp business link in the printed QR code (decoded from it).
-  qrUrl: 'https://wa.me/message/REGML33T6RYUD1?src=qr',
-  qrLines: ['પ્રિસ્ક્રીપ્શન WHATSAPP', 'કરવા માટે આ QR કોડ સ્કેન કરો.'],
-  red: '#e2231a',
 };
 
 const CENTRAL = {
@@ -52,7 +58,7 @@ const CENTRAL = {
   bullet: '#ec7a1c',
   hours: { box: '#ec7a1c', boxText: '#ffffff', rest: '#9a4652', restBg: null },
   forLine: 'For, SHIVAM MEDICAL CENTRE',
-  back: BACK,
+  back: BRANCH_PAGE,
 };
 
 const SPEEDWELL = {
@@ -83,7 +89,7 @@ const SPEEDWELL = {
   bullet: '#2e9e4f',
   hours: { box: '#7c5cad', boxText: '#ffffff', rest: '#2b2b2b', restBg: '#e4e4e4' },
   forLine: 'For, SHIVAM MEDICAL STORE',
-  back: BACK,
+  back: BRANCH_PAGE,
 };
 
 const TEMPLATES = { central: CENTRAL, speedwell: SPEEDWELL };

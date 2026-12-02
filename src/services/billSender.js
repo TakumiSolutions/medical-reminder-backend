@@ -42,8 +42,8 @@ export function billTemplateParams(bill, order = env.WHATSAPP_BILL_TEMPLATE_PARA
 
 /**
  * The bill as a PDF: on the branch's own Cash Memo design, or a plain bill without one.
- * `backPage` adds the memo's printed back (offers, WhatsApp ordering) where the branch has one:
- * on for WhatsApp, off for printing (the paper memo already has it).
+ * `backPage` adds the memo's back (offers, WhatsApp ordering) as the last page where the
+ * branch has one; on by default, for WhatsApp and for the print button alike.
  */
 export function billPdfFor(bill, { backPage = true } = {}) {
   const template = billTemplateFor(bill.branch.code);
@@ -180,13 +180,12 @@ export async function sendBillNow(auth, agentBillId) {
 }
 
 /**
- * One RxBridge bill as a PDF for printing (the front, as WhatsApp gets it), for a user with
- * access to its branch.
+ * One RxBridge bill as a PDF for printing (the same PDF WhatsApp gets, back page included),
+ * for a user with access to its branch.
  * @returns {Promise<{ pdf: Buffer, filename: string }>}
  */
 export async function billPdfForUser(auth, agentBillId) {
   const bill = await billSendRepository.loadBill(agentBillId);
   if (!bill || !hasBranches(auth, [bill.branch.id])) throw notFound('Bill not found.');
-  // Printed on the memo's front only.
-  return { pdf: await billPdfFor(bill, { backPage: false }), filename: billFilename(bill.billNo) };
+  return { pdf: await billPdfFor(bill), filename: billFilename(bill.billNo) };
 }

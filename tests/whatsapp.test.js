@@ -191,7 +191,7 @@ describe("bills on the branch's Cash Memo", () => {
     assert.equal(pages(long), 3);
   });
 
-  it('adds the printed back page where the branch has one, unless printing', async () => {
+  it('adds the branches page after the bill (both branches), unless asked not to', async () => {
     const speedwell = { ...bill, branch: { ...bill.branch, code: 'speedwell' } };
     assert.equal(pages(await billPdfFor(speedwell)), 2);
     assert.equal(pages(await billPdfFor(speedwell, { backPage: false })), 1);
