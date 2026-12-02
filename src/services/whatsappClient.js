@@ -89,6 +89,17 @@ export function sendTemplate(config, { mobile, params }) {
   return post(config, templateMessage({ mobile, templateName: config.templateName, language: config.language, params }));
 }
 
+/**
+ * Sends the branch's reminder template that has the bill PDF (uploaded media) as its document header.
+ * @returns {Promise<string>} the WhatsApp message id
+ */
+export function sendReminderBillTemplate(config, { mobile, mediaId, filename, params }) {
+  return post(
+    config,
+    templateMessage({ mobile, templateName: config.reminderBillTemplateName, language: config.language, params, document: { id: mediaId, filename } }),
+  );
+}
+
 /** Sends the branch's delivery-assigned template to the delivery person. */
 export function sendDeliveryTemplate(config, { mobile, params }) {
   return post(config, templateMessage({ mobile, templateName: config.deliveryTemplateName, language: config.language, params }));

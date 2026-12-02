@@ -74,6 +74,11 @@ const envSchema = z.object({
   // Approved message template, and what fills its {{1}}, {{2}}, … in order.
   WHATSAPP_TEMPLATE_NAME: z.string().min(1).default('medicine_reminder'),
   WHATSAPP_TEMPLATE_LANGUAGE: z.string().min(2).default('en'),
+  // Optional: an approved reminder template with a Document header (same body parameters as
+  // WHATSAPP_TEMPLATE_PARAMS). When set, reminders created from a bill carry that bill's PDF;
+  // others, and everything when unset, use WHATSAPP_TEMPLATE_NAME. A branch may override it with
+  // WHATSAPP_<BRANCH CODE>_REMINDER_BILL_TEMPLATE_NAME.
+  WHATSAPP_REMINDER_BILL_TEMPLATE_NAME: z.string().min(1).optional(),
   WHATSAPP_TEMPLATE_PARAMS: z
     .string()
     .default('customer,medicine')

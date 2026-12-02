@@ -390,7 +390,7 @@ export async function findDueForSending({ today, branchIds, afterId = 0, limit }
     .where('r.id', '>', afterId)
     .orderBy('r.id')
     .limit(limit)
-    .select('r.id', 'r.attempts', 'c.branch_id', 'c.customer_id', 'c.medicine', 'c.start_date', 'cu.full_name', 'cu.mobile', 'b.name as branch_name');
+    .select('r.id', 'r.attempts', 'c.branch_id', 'c.customer_id', 'c.agent_bill_id', 'c.medicine', 'c.start_date', 'cu.full_name', 'cu.mobile', 'b.name as branch_name');
   return rows.map((row) => ({
     id: String(row.id),
     attempts: row.attempts,
@@ -398,6 +398,7 @@ export async function findDueForSending({ today, branchIds, afterId = 0, limit }
     branchName: row.branch_name,
     medicine: row.medicine,
     billDate: toIsoDate(row.start_date),
+    agentBillId: row.agent_bill_id == null ? null : String(row.agent_bill_id),
     customerId: String(row.customer_id),
     customerName: row.full_name,
     mobile: row.mobile,

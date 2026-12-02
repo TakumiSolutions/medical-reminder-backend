@@ -21,6 +21,7 @@ describe('WhatsApp branch config', () => {
       phoneNumberId: '1234567890',
       accessToken: 'EAAG-central',
       templateName: 'medicine_reminder',
+      reminderBillTemplateName: null,
       billTemplateName: 'bill_copy',
       deliveryTemplateName: 'delivery_assigned',
       language: 'en',
