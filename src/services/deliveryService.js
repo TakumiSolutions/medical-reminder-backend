@@ -26,9 +26,11 @@ export function listFilterStaff(auth) {
 }
 
 export async function listDeliveries(auth, { status, mine, assignedTo, search, page, pageSize }) {
-  if (!canViewTeamDeliveries(auth) || mine) {
+  // Everyone sees the deliveries of their branches; `mine` narrows to those assigned to them.
+  if (mine) {
     assignedTo = auth.user.id;
   } else if (assignedTo) {
+    if (!canViewTeamDeliveries(auth)) throw forbidden();
     const staff = await deliveryRepository.findFilterStaff(staffScope(auth), assignedTo);
     if (!staff) throw badRequest('Choose a staff member you can view.');
   }
@@ -40,8 +42,8 @@ export async function listDeliveries(auth, { status, mine, assignedTo, search, p
   return { items, counts, page, pageSize, total };
 }
 
-function canViewDelivery(auth, branchId, assignedTo) {
-  return hasBranches(auth, [branchId]) && (canViewTeamDeliveries(auth) || String(assignedTo) === auth.user.id);
+function canViewDelivery(auth, branchId) {
+  return hasBranches(auth, [branchId]);
 }
 
 async function loadVisible(auth, id, conn = db) {
