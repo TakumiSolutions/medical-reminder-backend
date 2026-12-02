@@ -9,7 +9,7 @@ import { todayIn } from '../utils/dates.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { joinMedicines } from './billReminderService.js';
 import { createOrLinkCustomer } from './customerService.js';
-import { CANCELLABLE_STATUSES } from './deliveryRules.js';
+import { CANCELLABLE_STATUSES, canViewTeamDeliveries } from './deliveryRules.js';
 import { planReminderDays } from './reminderRules.js';
 
 const today = () => todayIn(env.APP_TIMEZONE);
@@ -206,6 +206,8 @@ async function createOrderDelivery(trx, auth, cycle, { method, address, saveAddr
     address,
     items,
     userId: auth.user.id,
+    // Staff only see deliveries assigned to them, so one they place is theirs; admins assign it themselves.
+    assignedTo: canViewTeamDeliveries(auth) ? null : auth.user.id,
   });
   await auditRepository.record(
     {

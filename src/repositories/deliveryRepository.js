@@ -145,7 +145,7 @@ async function addHistory(conn, { deliveryId, from, to, note, userId }) {
   });
 }
 
-export async function create(conn, { reminderCycleId, customerId, branchId, method, address, items = [], userId }) {
+export async function create(conn, { reminderCycleId, customerId, branchId, method, address, items = [], userId, assignedTo = null }) {
   const [id] = await conn('deliveries').insert({
     reminder_cycle_id: reminderCycleId,
     customer_id: customerId,
@@ -153,6 +153,7 @@ export async function create(conn, { reminderCycleId, customerId, branchId, meth
     method,
     address: method === 'delivery' ? address : null,
     created_by: userId,
+    assigned_to: assignedTo,
   });
   if (items.length) {
     await conn('delivery_items').insert(
