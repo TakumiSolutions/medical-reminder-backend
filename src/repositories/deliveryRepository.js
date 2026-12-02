@@ -21,6 +21,8 @@ function toDelivery(row, itemsByDelivery = new Map()) {
   return {
     id: String(row.id),
     reminderId: row.reminder_cycle_id ? String(row.reminder_cycle_id) : null,
+    // 'reminder' (ordered after a reminder) or 'pending_order' (out-of-stock medicine); null if neither.
+    orderSource: row.order_source ?? null,
     customer: { id: String(row.customer_id), fullName: row.full_name, mobile: row.mobile, discountPercent: toPercent(row.discount_percent) },
     branch: { id: row.branch_id, name: row.branch_name },
     medicine: row.medicine ?? null,
@@ -52,6 +54,7 @@ const COLUMNS = [
   'customers.discount_percent',
   'branches.name as branch_name',
   'reminder_cycles.medicine',
+  'reminder_cycles.source as order_source',
   'assignee.full_name as assigned_name',
 ];
 

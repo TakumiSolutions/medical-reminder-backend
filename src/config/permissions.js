@@ -4,6 +4,7 @@ export const PERMISSIONS = Object.freeze({
   BRANCHES_READ: 'branches.read',
   BRANCHES_ALL: 'branches.all',
   MODULES_ALL: 'modules.all',
+  DASHBOARD_READ: 'dashboard.read',
   USERS_READ: 'users.read',
   AUDIT_LOGS_READ: 'audit_logs.read',
   CUSTOMERS_READ: 'customers.read',
