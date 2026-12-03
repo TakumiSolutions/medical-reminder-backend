@@ -167,6 +167,17 @@ export async function create(conn, { reminderCycleId, customerId, branchId, meth
   return String(id);
 }
 
+/** Replaces an open delivery's method, address and medicines (an edited order). */
+export async function updateOrder(conn, id, { method, address, items }) {
+  await conn('deliveries')
+    .where({ id })
+    .update({ method, address: method === 'delivery' ? address : null, updated_at: conn.fn.now() });
+  await conn('delivery_items').where({ delivery_id: id }).delete();
+  await conn('delivery_items').insert(
+    items.map((item, index) => ({ delivery_id: id, line_no: index + 1, medicine: item.medicine, dosage: item.dosage ?? null, quantity: item.quantity })),
+  );
+}
+
 export async function changeStatus(conn, id, { from, to, note, userId }) {
   await conn('deliveries')
     .where({ id })

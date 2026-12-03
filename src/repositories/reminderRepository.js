@@ -343,6 +343,11 @@ export async function cancelCycle(conn, id, { userId, reason }) {
 }
 
 /** Records (or changes) the outcome; reminders not yet sent are cancelled because of it. */
+/** The medicines text shown for a cycle (a pending order's follows its edited items). */
+export async function setMedicine(conn, id, medicine) {
+  await conn('reminder_cycles').where({ id }).update({ medicine });
+}
+
 export async function setOutcome(conn, id, { outcome, reason, userId }) {
   await conn('reminder_cycles')
     .where({ id })

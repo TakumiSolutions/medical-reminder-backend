@@ -226,23 +226,66 @@ async function createOrderDelivery(trx, auth, cycle, { method, address, saveAddr
     trx,
   );
 
-  if (method === 'delivery' && saveAddress) {
-    const customer = await customerRepository.findById(cycle.customer_id, trx);
-    if (customer.address !== address) {
-      await customerRepository.update(trx, cycle.customer_id, { address }, auth.user.id);
-      await auditRepository.record(
-        {
-          actorUserId: auth.user.id,
-          action: 'customer.updated',
-          entityType: 'customer',
-          entityId: cycle.customer_id,
-          branchId: cycle.branch_id,
-          details: { address: { from: customer.address, to: address } },
-        },
-        trx,
-      );
+  if (method === 'delivery' && saveAddress) await saveCustomerAddress(trx, auth, cycle, address);
+}
+
+/** Stores `address` on the customer when it differs from the one saved. */
+async function saveCustomerAddress(trx, auth, cycle, address) {
+  const customer = await customerRepository.findById(cycle.customer_id, trx);
+  if (customer.address === address) return;
+  await customerRepository.update(trx, cycle.customer_id, { address }, auth.user.id);
+  await auditRepository.record(
+    {
+      actorUserId: auth.user.id,
+      action: 'customer.updated',
+      entityType: 'customer',
+      entityId: cycle.customer_id,
+      branchId: cycle.branch_id,
+      details: { address: { from: customer.address, to: address } },
+    },
+    trx,
+  );
+}
+
+/**
+ * Changes an Ordered entry's medicines, delivery method and address. Allowed until the
+ * delivery has left the store (pending or failed); a delivery person already told about it
+ * is not messaged again.
+ */
+export async function editOrder(auth, id, { method, address, saveAddress, items }) {
+  const now = today();
+  await db.transaction(async (trx) => {
+    const cycle = await lockManageableCycle(trx, auth, id);
+    if (cycle.outcome !== 'ordered') throw conflict('This customer has not ordered, so there is no order to edit.');
+    const delivery = await deliveryRepository.lockOpenForReminder(trx, cycle.id);
+    if (!delivery) throw conflict('This order has no delivery to edit.');
+    if (!CANCELLABLE_STATUSES.includes(delivery.status)) {
+      const state = delivery.status === 'delivered' ? 'already delivered' : 'already out for delivery';
+      throw conflict(`This order is ${state}, so it cannot be changed.`);
     }
-  }
+    await deliveryRepository.updateOrder(trx, delivery.id, { method, address, items });
+    // A pending order's medicines are its items; a reminder's are the bill's, so they stay.
+    const medicine = cycle.source === 'pending_order' ? joinMedicines([...new Set(items.map((i) => i.medicine))]) : cycle.medicine;
+    if (medicine !== cycle.medicine) await reminderRepository.setMedicine(trx, cycle.id, medicine);
+    await auditRepository.record(
+      {
+        actorUserId: auth.user.id,
+        action: 'delivery.edited',
+        entityType: 'customer',
+        entityId: cycle.customer_id,
+        branchId: cycle.branch_id,
+        details: {
+          medicine,
+          items: items.map((i) => `${i.medicine}${i.dosage ? ` (${i.dosage})` : ''} × ${i.quantity}`),
+          method,
+          ...(method === 'delivery' && { address }),
+        },
+      },
+      trx,
+    );
+    if (method === 'delivery' && saveAddress) await saveCustomerAddress(trx, auth, cycle, address);
+  });
+  return reminderRepository.findById(id, now);
 }
 
 /**

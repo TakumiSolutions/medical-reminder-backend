@@ -93,6 +93,9 @@ export const createPendingOrderSchema = z.object({
   ]),
 });
 
+// Edited order: the same details as when it was placed.
+export const editOrderSchema = deliveryDetailsSchema;
+
 export const recordOutcomeSchema = z.discriminatedUnion('outcome', [
   z.object({ outcome: z.literal('ordered'), delivery: deliveryDetailsSchema }),
   z.object({

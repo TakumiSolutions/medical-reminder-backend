@@ -6,6 +6,7 @@ import * as reminderService from '../services/reminderService.js';
 import {
   cancelReminderSchema,
   createPendingOrderSchema,
+  editOrderSchema,
   cycleIdParamsSchema,
   listRemindersQuerySchema,
   recordOutcomeSchema,
@@ -71,6 +72,16 @@ reminderRoutes.post(
   validate({ params: cycleIdParamsSchema, body: recordOutcomeSchema }),
   async (req, res) => {
     res.json({ reminder: await reminderService.recordOutcome(req.auth, req.params.id, req.body) });
+  },
+);
+
+// Edit an Ordered entry's medicines, delivery method and address.
+reminderRoutes.patch(
+  '/:id/order',
+  canManage,
+  validate({ params: cycleIdParamsSchema, body: editOrderSchema }),
+  async (req, res) => {
+    res.json({ reminder: await reminderService.editOrder(req.auth, req.params.id, req.body) });
   },
 );
 
