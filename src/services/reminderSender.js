@@ -7,7 +7,7 @@ import * as reminderRepository from '../repositories/reminderRepository.js';
 import { todayIn } from '../utils/dates.js';
 import { recordReminderSent } from './inboxService.js';
 import * as billSendRepository from '../repositories/billSendRepository.js';
-import { billFilename } from './billPdf.js';
+import { billFilename, printedDate } from './billPdf.js';
 import { billPdfFor } from './billSender.js';
 import { sendReminderBillTemplate, sendTemplate, uploadPdf } from './whatsappClient.js';
 
@@ -27,7 +27,7 @@ export function templateParams(reminder, order = env.WHATSAPP_TEMPLATE_PARAMS) {
     customer: reminder.customerName,
     medicine: reminder.medicine,
     branch: reminder.branchName,
-    billdate: reminder.billDate,
+    billdate: printedDate(reminder.billDate),
   };
   return order.map((name) => values[name]);
 }

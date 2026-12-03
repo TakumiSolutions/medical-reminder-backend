@@ -50,8 +50,8 @@ reminderRoutes.post(
   },
 );
 
-// Pending medicine order (out of stock): goes straight to Ordered.
-reminderRoutes.post('/pending-orders', canManage, validate({ body: createPendingOrderSchema }), async (req, res) => {
+// Pending medicine order (out of stock): goes straight to Ordered. Open to every user.
+reminderRoutes.post('/pending-orders', requirePermission(PERMISSIONS.PENDING_ORDERS_CREATE), validate({ body: createPendingOrderSchema }), async (req, res) => {
   res.status(201).json({ reminder: await reminderService.createPendingOrder(req.auth, req.body) });
 });
 

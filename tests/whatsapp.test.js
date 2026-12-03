@@ -65,7 +65,7 @@ describe('WhatsApp template message', () => {
   it('fills parameters from the reminder in the configured order', () => {
     const reminder = { customerName: 'Asha', medicine: 'TELMA 40', branchName: 'Central', billDate: '2026-11-15' };
     assert.deepEqual(templateParams(reminder, ['customer', 'medicine']), ['Asha', 'TELMA 40']);
-    assert.deepEqual(templateParams(reminder, ['branch', 'billdate', 'customer']), ['Central', '2026-11-15', 'Asha']);
+    assert.deepEqual(templateParams(reminder, ['branch', 'billdate', 'customer']), ['Central', '15-11-2026', 'Asha']);
   });
 });
 

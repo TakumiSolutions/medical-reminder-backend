@@ -12,6 +12,7 @@ export const PERMISSIONS = Object.freeze({
   PROMPT_CUSTOMERS_READ: 'prompt_customers.read',
   REMINDERS_READ: 'reminders.read',
   REMINDERS_MANAGE: 'reminders.manage',
+  PENDING_ORDERS_CREATE: 'pending_orders.create',
   DELIVERIES_READ: 'deliveries.read',
   DELIVERIES_MANAGE: 'deliveries.manage',
   AGENTS_MANAGE: 'agents.manage',
