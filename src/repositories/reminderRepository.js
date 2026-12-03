@@ -98,6 +98,7 @@ async function loadDeliveries(cycleIds, conn = db) {
       'deliveries.method',
       'deliveries.status',
       'deliveries.address',
+      'deliveries.remarks',
       'assignee.full_name as assigned_name',
     );
   const items = await loadDeliveryItems(rows.map((r) => r.id), conn);
@@ -109,6 +110,7 @@ async function loadDeliveries(cycleIds, conn = db) {
       status: row.status,
       // Where to deliver (null for store pickup); printed on the order slip.
       address: row.address ?? null,
+      remarks: row.remarks ?? null,
       assignedTo: row.assigned_name ?? null,
     });
   }

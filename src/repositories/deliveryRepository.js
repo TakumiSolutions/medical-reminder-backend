@@ -30,6 +30,7 @@ function toDelivery(row, itemsByDelivery = new Map()) {
     items: itemsByDelivery.get(String(row.id)) ?? [],
     method: row.method,
     address: row.address,
+    remarks: row.remarks ?? null,
     status: row.status,
     failureReason: row.failure_reason,
     assignedTo: row.assigned_to ? { id: String(row.assigned_to), fullName: row.assigned_name } : null,
@@ -148,13 +149,14 @@ async function addHistory(conn, { deliveryId, from, to, note, userId }) {
   });
 }
 
-export async function create(conn, { reminderCycleId, customerId, branchId, method, address, items = [], userId, assignedTo = null }) {
+export async function create(conn, { reminderCycleId, customerId, branchId, method, address, remarks = null, items = [], userId, assignedTo = null }) {
   const [id] = await conn('deliveries').insert({
     reminder_cycle_id: reminderCycleId,
     customer_id: customerId,
     branch_id: branchId,
     method,
     address: method === 'delivery' ? address : null,
+    remarks,
     created_by: userId,
     assigned_to: assignedTo,
   });
@@ -168,10 +170,10 @@ export async function create(conn, { reminderCycleId, customerId, branchId, meth
 }
 
 /** Replaces an open delivery's method, address and medicines (an edited order). */
-export async function updateOrder(conn, id, { method, address, items }) {
+export async function updateOrder(conn, id, { method, address, remarks = null, items }) {
   await conn('deliveries')
     .where({ id })
-    .update({ method, address: method === 'delivery' ? address : null, updated_at: conn.fn.now() });
+    .update({ method, address: method === 'delivery' ? address : null, remarks, updated_at: conn.fn.now() });
   await conn('delivery_items').where({ delivery_id: id }).delete();
   await conn('delivery_items').insert(
     items.map((item, index) => ({ delivery_id: id, line_no: index + 1, medicine: item.medicine, dosage: item.dosage ?? null, quantity: item.quantity })),

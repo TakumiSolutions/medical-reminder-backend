@@ -111,7 +111,7 @@ describe('outcome validator', async () => {
       recordOutcomeSchema.parse({ outcome: 'ordered', delivery: { method: 'delivery', address: ' Raiya Road ', items } }),
       {
         outcome: 'ordered',
-        delivery: { method: 'delivery', address: 'Raiya Road', saveAddress: false, items: [{ medicine: 'TELMA 40', dosage: null, quantity: 2 }] },
+        delivery: { method: 'delivery', address: 'Raiya Road', saveAddress: false, remarks: null, items: [{ medicine: 'TELMA 40', dosage: null, quantity: 2 }] },
       },
     );
     assert.equal(recordOutcomeSchema.safeParse({ outcome: 'ordered', delivery: { method: 'pickup', items } }).success, true);
@@ -231,5 +231,20 @@ describe('deliveryTemplateParams', () => {
       'Ravi', 'Asha Patel', '+919876543210', '12 MG Road', 'TELMA 40 x 2, DOLO 650 x 1',
     ]);
     assert.equal(deliveryTemplateParams({ ...delivery, method: 'pickup', address: null }, { fullName: 'Ravi' }, ['address'])[0], 'Store pickup');
+  });
+});
+
+describe('order remarks', async () => {
+  const { recordOutcomeSchema } = await import('../src/validators/reminderValidators.js');
+  const items = [{ medicine: 'TELMA 40', quantity: 2 }];
+  it('are optional, trimmed, and stored as nothing when empty', () => {
+    const parse = (remarks) => recordOutcomeSchema.parse({ outcome: 'ordered', delivery: { method: 'pickup', items, remarks } }).delivery.remarks;
+    assert.equal(parse(undefined), null);
+    assert.equal(parse('   '), null);
+    assert.equal(parse('  call before coming '), 'call before coming');
+  });
+  it('are limited to 500 characters', () => {
+    const result = recordOutcomeSchema.safeParse({ outcome: 'ordered', delivery: { method: 'pickup', items, remarks: 'x'.repeat(501) } });
+    assert.equal(result.success, false);
   });
 });

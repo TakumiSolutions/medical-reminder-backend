@@ -9,7 +9,7 @@ import { recordReminderSent } from './inboxService.js';
 import * as billSendRepository from '../repositories/billSendRepository.js';
 import { billFilename, printedDate } from './billPdf.js';
 import { billPdfFor } from './billSender.js';
-import { sendReminderBillTemplate, sendTemplate, uploadPdf } from './whatsappClient.js';
+import { WhatsAppError, sendReminderBillTemplate, sendTemplate, uploadPdf } from './whatsappClient.js';
 
 const RUN_INTERVAL_MS = 5 * 60 * 1000;
 const BATCH = 100;
@@ -41,12 +41,16 @@ export async function configuredBranches() {
 }
 
 /**
- * Sends the reminder; with the bill's PDF attached when the reminder came from a bill and the
- * branch has a reminder-with-bill template, otherwise as the plain text template.
+ * Sends the reminder. With a reminder-with-bill template set for the branch, reminders go out
+ * only with their bill's PDF attached; one without a bill is not sent (failed, with the reason).
+ * Without that template, the plain text template is used.
  */
 async function deliverReminder(reminder, config, params) {
-  const bill = reminder.agentBillId && config.reminderBillTemplateName ? await billSendRepository.loadBill(reminder.agentBillId) : null;
-  if (!bill) return sendTemplate(config, { mobile: reminder.mobile, params });
+  if (!config.reminderBillTemplateName) return sendTemplate(config, { mobile: reminder.mobile, params });
+  const bill = reminder.agentBillId ? await billSendRepository.loadBill(reminder.agentBillId) : null;
+  if (!bill) {
+    throw new WhatsAppError('This reminder has no bill to attach, and reminders are sent with a bill only.', { retryable: false });
+  }
   const filename = billFilename(bill.billNo);
   const mediaId = await uploadPdf(config, { buffer: await billPdfFor(bill), filename });
   return sendReminderBillTemplate(config, { mobile: reminder.mobile, mediaId, filename, params });
@@ -65,7 +69,7 @@ async function sendOne(reminder, config) {
       customerId: reminder.customerId,
       reminderId: reminder.id,
       waMessageId: messageId,
-      body: `Reminder (${reminder.agentBillId && config.reminderBillTemplateName ? `${config.reminderBillTemplateName}, with bill` : config.templateName}): ${params.join(' · ')}`,
+      body: `Reminder (${config.reminderBillTemplateName ? `${config.reminderBillTemplateName}, with bill` : config.templateName}): ${params.join(' · ')}`,
     }).catch((error) => console.error(`Adding reminder ${reminder.id} to the inbox failed:`, error.message));
     return 'sent';
   } catch (error) {

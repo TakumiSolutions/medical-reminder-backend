@@ -197,13 +197,14 @@ async function cancelOrderDelivery(trx, auth, cycle) {
 }
 
 /** Creates the delivery for an order; optionally saves the address on the customer. */
-async function createOrderDelivery(trx, auth, cycle, { method, address, saveAddress, items }) {
+async function createOrderDelivery(trx, auth, cycle, { method, address, saveAddress, remarks = null, items }) {
   await deliveryRepository.create(trx, {
     reminderCycleId: cycle.id,
     customerId: cycle.customer_id,
     branchId: cycle.branch_id,
     method,
     address,
+    remarks,
     items,
     userId: auth.user.id,
     // Staff only see deliveries assigned to them, so one they place is theirs; admins assign it themselves.
@@ -221,6 +222,7 @@ async function createOrderDelivery(trx, auth, cycle, { method, address, saveAddr
         items: items.map((i) => `${i.medicine}${i.dosage ? ` (${i.dosage})` : ''} × ${i.quantity}`),
         method,
         ...(method === 'delivery' && { address }),
+        ...(remarks && { remarks }),
       },
     },
     trx,
@@ -252,7 +254,7 @@ async function saveCustomerAddress(trx, auth, cycle, address) {
  * delivery has left the store (pending or failed); a delivery person already told about it
  * is not messaged again.
  */
-export async function editOrder(auth, id, { method, address, saveAddress, items }) {
+export async function editOrder(auth, id, { method, address, saveAddress, remarks = null, items }) {
   const now = today();
   await db.transaction(async (trx) => {
     const cycle = await lockManageableCycle(trx, auth, id);
@@ -263,7 +265,7 @@ export async function editOrder(auth, id, { method, address, saveAddress, items 
       const state = delivery.status === 'delivered' ? 'already delivered' : 'already out for delivery';
       throw conflict(`This order is ${state}, so it cannot be changed.`);
     }
-    await deliveryRepository.updateOrder(trx, delivery.id, { method, address, items });
+    await deliveryRepository.updateOrder(trx, delivery.id, { method, address, remarks, items });
     // A pending order's medicines are its items; a reminder's are the bill's, so they stay.
     const medicine = cycle.source === 'pending_order' ? joinMedicines([...new Set(items.map((i) => i.medicine))]) : cycle.medicine;
     if (medicine !== cycle.medicine) await reminderRepository.setMedicine(trx, cycle.id, medicine);
@@ -279,6 +281,7 @@ export async function editOrder(auth, id, { method, address, saveAddress, items 
           items: items.map((i) => `${i.medicine}${i.dosage ? ` (${i.dosage})` : ''} × ${i.quantity}`),
           method,
           ...(method === 'delivery' && { address }),
+          ...(remarks && { remarks }),
         },
       },
       trx,

@@ -65,15 +65,19 @@ const orderItemsField = z
   .min(1, 'Add at least one medicine.')
   .max(50);
 
+// Optional free-text note about the order; empty is stored as nothing.
+const remarksField = z.string().trim().max(500, 'Remarks must be at most 500 characters.').nullish().transform((v) => v || null);
+
 const deliveryDetailsSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('delivery'),
     items: orderItemsField,
+    remarks: remarksField,
     address: z.string({ error: 'Enter the delivery address.' }).trim().min(1, 'Enter the delivery address.').max(500),
     // Also store this address on the customer.
     saveAddress: z.boolean().default(false),
   }),
-  z.object({ method: z.literal('pickup'), items: orderItemsField }),
+  z.object({ method: z.literal('pickup'), items: orderItemsField, remarks: remarksField }),
 ]);
 
 // A medicine that was out of stock, ordered for a reminder patient or a walk-in.
@@ -87,9 +91,10 @@ export const createPendingOrderSchema = z.object({
     z.object({
       method: z.literal('delivery'),
       items: orderItemsField,
+      remarks: remarksField,
       address: z.string({ error: 'Enter the delivery address.' }).trim().min(1, 'Enter the delivery address.').max(500),
     }),
-    z.object({ method: z.literal('pickup'), items: orderItemsField }),
+    z.object({ method: z.literal('pickup'), items: orderItemsField, remarks: remarksField }),
   ]),
 });
 
