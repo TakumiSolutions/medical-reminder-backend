@@ -91,6 +91,10 @@ async function storeIncoming(branchId, message, contacts) {
 async function storeStatus(status) {
   const error = status.errors?.[0];
   const reason = error ? [error.title ?? error.message, error.error_data?.details].filter(Boolean).join(' — ') : null;
+  // Logged even for messages sent outside this app (e.g. a test from the API), which are not stored.
+  if (status.status === 'failed') {
+    console.warn(`WhatsApp message ${status.id} to ${status.recipient_id} not delivered: ${error?.code ? `(${error.code}) ` : ''}${reason ?? 'no reason given'}`);
+  }
   const result = await inboxRepository.updateOutgoingStatus(db, { waMessageId: status.id, status: status.status, error: reason });
   // A reminder WhatsApp could not deliver after accepting it (e.g. the number is not on WhatsApp).
   if (result.changed && status.status === 'failed' && result.reminderId) {

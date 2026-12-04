@@ -256,3 +256,38 @@ export async function updateCustomer(auth, id, patch) {
   }
   return forViewer(auth, await customerRepository.findById(id));
 }
+
+/**
+ * Permanently deletes a customer who has no reminders or deliveries. Their branch links and
+ * medicines go with them. Only allowed when every branch the customer belongs to is one the
+ * caller can access, so nobody removes a customer still in use at another branch.
+ */
+export async function deleteCustomer(auth, id) {
+  await db.transaction(async (trx) => {
+    await customerRepository.lockById(trx, id);
+    const customer = await customerRepository.findById(id, trx);
+    if (!customer || !isVisibleTo(auth, customer)) throw notFound('Customer not found.');
+    if (!hasBranches(auth, customer.branches.map((b) => b.id))) {
+      throw forbidden('This customer also belongs to branches you cannot access, so you cannot delete them.');
+    }
+    if (await customerRepository.hasHistory(trx, id)) {
+      throw conflict('This customer has reminders or deliveries, so they cannot be deleted.');
+    }
+    await auditRepository.record(
+      {
+        actorUserId: auth.user.id,
+        action: 'customer.deleted',
+        entityType: 'customer',
+        entityId: id,
+        branchId: auditBranch(customer.branches.map((b) => b.id)),
+        details: {
+          fullName: customer.fullName,
+          mobile: customer.mobile,
+          branchIds: customer.branches.map((b) => b.id),
+        },
+      },
+      trx,
+    );
+    await customerRepository.remove(trx, id);
+  });
+}

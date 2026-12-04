@@ -25,3 +25,8 @@ export async function medicines(req, res) {
 export async function bills(req, res) {
   res.json(await customerService.listCustomerBills(req.auth, req.params.id));
 }
+
+export async function remove(req, res) {
+  await customerService.deleteCustomer(req.auth, req.params.id);
+  res.status(204).end();
+}

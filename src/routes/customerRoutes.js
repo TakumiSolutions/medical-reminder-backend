@@ -24,3 +24,4 @@ customerRoutes.get('/:id', canRead, byId, customerController.get);
 customerRoutes.get('/:id/bills', canRead, byId, customerController.bills);
 customerRoutes.post('/', canManage, validate({ body: createCustomerSchema }), customerController.create);
 customerRoutes.patch('/:id', canManage, byId, validate({ body: updateCustomerSchema }), customerController.update);
+customerRoutes.delete('/:id', canManage, byId, customerController.remove);

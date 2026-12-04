@@ -133,6 +133,20 @@ export async function lockById(conn, id) {
   return conn('customers').where({ id }).forUpdate().first('id');
 }
 
+/** True when the customer has any reminder cycle or delivery (those rows block deletion). */
+export async function hasHistory(conn, id) {
+  const [cycle, delivery] = await Promise.all([
+    conn('reminder_cycles').where({ customer_id: id }).first('id'),
+    conn('deliveries').where({ customer_id: id }).first('id'),
+  ]);
+  return Boolean(cycle || delivery);
+}
+
+/** Deletes the customer; branch links and medicines cascade. */
+export async function remove(conn, id) {
+  await conn('customers').where({ id }).delete();
+}
+
 /**
  * Existing customers by mobile, with the branches they belong to.
  * @returns {Map<string, { id: string, branchIds: number[] }>}
