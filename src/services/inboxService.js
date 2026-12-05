@@ -9,8 +9,10 @@ import { db } from '../db/knex.js';
 import * as accessRepository from '../repositories/accessRepository.js';
 import * as auditRepository from '../repositories/auditRepository.js';
 import * as inboxRepository from '../repositories/inboxRepository.js';
-import { conflict, forbidden, notFound } from '../utils/errors.js';
-import { sendText, WhatsAppError } from './whatsappClient.js';
+import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
+import * as inboxMedia from './inboxMedia.js';
+import { sentTemplateText } from './templateText.js';
+import { sendMedia, sendStartChatTemplate, sendText, uploadMedia, WhatsAppError } from './whatsappClient.js';
 
 const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -69,22 +71,39 @@ async function branchesByPhoneNumberId() {
 
 const fromUnix = (seconds) => (seconds ? new Date(Number(seconds) * 1000) : new Date());
 
+// Message types whose file is fetched from Meta and kept with the message.
+const MEDIA_TYPES = new Set(['image', 'video', 'audio', 'document', 'sticker']);
+
+/** Stores a customer's message. Returns the id of a file still to fetch from Meta, if any. */
 async function storeIncoming(branchId, message, contacts) {
   const waId = String(message.from ?? '').replace(/\D/g, '');
-  if (!waId) return;
+  if (!waId) return null;
   const profileName = contacts?.find((c) => c.wa_id === message.from)?.profile?.name?.slice(0, 150) ?? null;
-  await db.transaction(async (trx) => {
+  const media = MEDIA_TYPES.has(message.type) && message[message.type]?.id ? message[message.type] : null;
+  return db.transaction(async (trx) => {
     const customerId = await inboxRepository.findCustomerIdByMobile(`+${waId}`, trx);
     const conversationId = await inboxRepository.upsertConversation(trx, { branchId, waId, customerId, profileName });
-    await inboxRepository.insertMessage(trx, {
+    const messageId = await inboxRepository.insertMessage(trx, {
       conversationId,
       direction: 'in',
       waMessageId: message.id,
       type: String(message.type ?? 'unknown').slice(0, 20),
-      body: describeIncoming(message),
+      // With a file, the bubble shows the file and its caption; the list shows "[Photo] caption".
+      body: media ? (media.caption ?? null) : describeIncoming(message),
+      preview: describeIncoming(message),
       status: 'received',
       at: fromUnix(message.timestamp),
     });
+    // null: the same message was delivered before.
+    if (!messageId || !media) return null;
+    const mediaId = await inboxMedia.createPendingMedia(trx, {
+      branchId,
+      waMediaId: String(media.id),
+      mimeType: media.mime_type,
+      filename: media.filename ? inboxMedia.safeFilename(media.filename) : null,
+    });
+    await trx('whatsapp_messages').where({ id: messageId }).update({ media_id: mediaId });
+    return mediaId;
   });
 }
 
@@ -108,6 +127,7 @@ async function storeStatus(status) {
 export async function handleWebhook(payload) {
   if (payload?.object !== 'whatsapp_business_account') return;
   const branches = await branchesByPhoneNumberId();
+  const pendingMedia = [];
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       if (change.field !== 'messages') continue;
@@ -117,9 +137,16 @@ export async function handleWebhook(payload) {
         console.warn(`WhatsApp webhook for unknown number ${value.metadata?.phone_number_id}; ignored.`);
         continue;
       }
-      for (const message of value.messages ?? []) await storeIncoming(branchId, message, value.contacts);
+      for (const message of value.messages ?? []) {
+        const mediaId = await storeIncoming(branchId, message, value.contacts);
+        if (mediaId) pendingMedia.push(mediaId);
+      }
       for (const status of value.statuses ?? []) await storeStatus(status);
     }
+  }
+  // Fetched after answering Meta (it expects a quick answer); opening the file also fetches it.
+  for (const id of pendingMedia) {
+    inboxMedia.fetchIncomingMedia(id).catch((error) => console.warn(`WhatsApp file ${id} could not be fetched: ${error.message}`));
   }
 }
 
@@ -200,8 +227,14 @@ export async function getMessages(auth, id, { beforeId, limit }) {
   const conversation = await loadConversation(auth, id);
   const branch = (await accessRepository.listActiveBranches()).find((b) => b.id === conversation.branch.id);
   const messages = await inboxRepository.listMessages(id, { beforeId, limit });
+  const config = branch && whatsappConfigFor(branch.code);
   return {
-    conversation: { ...conversation, canReply: replyWindowOpen(conversation) && Boolean(branch && whatsappConfigFor(branch.code)) },
+    conversation: {
+      ...conversation,
+      canReply: replyWindowOpen(conversation) && Boolean(config),
+      // A start-chat template is set up, to message the customer outside the 24 hours.
+      canStartChat: Boolean(config?.startChatTemplateName),
+    },
     ...messages,
   };
 }
@@ -252,4 +285,132 @@ export async function reply(auth, id, { text }) {
     );
   });
   await inboxRepository.markRead(id);
+}
+
+/** The conversation's branch WhatsApp settings; a conflict when the branch has none. */
+async function branchConfig(conversation) {
+  const branch = (await accessRepository.listActiveBranches()).find((b) => b.id === conversation.branch.id);
+  const config = branch && whatsappConfigFor(branch.code);
+  if (!config) throw conflict(`WhatsApp is not set up for ${conversation.branch.name}.`);
+  return config;
+}
+
+const asConflict = (error) =>
+  error instanceof WhatsAppError ? conflict(`WhatsApp did not accept the message. ${error.message}`) : error;
+
+const MEDIA_LABELS = { image: '[Photo]', video: '[Video]', audio: '[Audio]', document: '[Document]' };
+
+/**
+ * Sends a file (photo, video, audio, document) or a voice note recorded in the browser
+ * (`voice`: converted to Ogg/Opus). Only within 24 hours of the customer's last message.
+ */
+export async function sendAttachment(auth, id, { buffer, mimeType, filename, caption, voice }) {
+  const conversation = await loadConversation(auth, id);
+  if (!replyWindowOpen(conversation)) {
+    throw conflict('WhatsApp only allows messages within 24 hours of the customer’s last message. Use Start chat instead.');
+  }
+  const config = await branchConfig(conversation);
+  if (!buffer?.length) throw badRequest('The file is empty.');
+  if (buffer.length > inboxMedia.MAX_BYTES) throw badRequest('Files can be at most 16 MB.');
+
+  let file = { buffer, mimeType: String(mimeType || 'application/octet-stream').split(';')[0].trim().toLowerCase(), filename: inboxMedia.safeFilename(filename) };
+  if (voice) {
+    try {
+      file = { buffer: await inboxMedia.convertVoiceNote(buffer), mimeType: 'audio/ogg', filename: `Voice note ${new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.ogg` };
+    } catch (error) {
+      console.error('Converting a voice note failed:', error.message);
+      throw badRequest('The recording could not be read. Try recording again.');
+    }
+  }
+  const kind = inboxMedia.outgoingKind(file.mimeType, file.buffer.length);
+  const text = caption?.trim() || null;
+  if (text && kind === 'audio') throw badRequest('WhatsApp does not allow a caption on audio. Send the text as a separate message.');
+
+  let waMessageId;
+  try {
+    const mediaId = await uploadMedia(config, file);
+    waMessageId = await sendMedia(config, { mobile: conversation.mobile, kind, mediaId, caption: text, filename: file.filename });
+  } catch (error) {
+    throw asConflict(error);
+  }
+  const label = voice ? '[Voice message]' : MEDIA_LABELS[kind];
+  await db.transaction(async (trx) => {
+    const mediaId = await inboxMedia.storeMedia(trx, { branchId: conversation.branch.id, mimeType: file.mimeType, filename: file.filename, buffer: file.buffer });
+    await inboxRepository.insertMessage(trx, {
+      conversationId: id,
+      direction: 'out',
+      waMessageId,
+      type: kind,
+      body: text,
+      preview: [label, kind === 'document' ? file.filename : null, text].filter(Boolean).join(' '),
+      status: 'sent',
+      sentBy: auth.user.id,
+      mediaId,
+      at: new Date(),
+    });
+    await auditRepository.record(
+      {
+        actorUserId: auth.user.id,
+        action: 'whatsapp.replied',
+        entityType: 'customer',
+        entityId: conversation.customer?.id ?? null,
+        branchId: conversation.branch.id,
+        details: { mobile: conversation.mobile, file: file.filename, kind, voice: Boolean(voice), caption: text },
+      },
+      trx,
+    );
+  });
+  await inboxRepository.markRead(id);
+}
+
+/** Sends the start-chat template, so a customer outside the 24 hours can reply and chat. */
+export async function startChat(auth, id) {
+  const conversation = await loadConversation(auth, id);
+  const config = await branchConfig(conversation);
+  if (!config.startChatTemplateName) throw conflict('No start-chat template is set up (WHATSAPP_START_CHAT_TEMPLATE_NAME).');
+  const values = { customer: conversation.customer?.fullName ?? conversation.profileName ?? 'Customer', branch: conversation.branch.name };
+  const params = env.WHATSAPP_START_CHAT_TEMPLATE_PARAMS.map((name) => values[name]);
+
+  let waMessageId;
+  try {
+    waMessageId = await sendStartChatTemplate(config, { mobile: conversation.mobile, params });
+  } catch (error) {
+    throw asConflict(error);
+  }
+  const body = await sentTemplateText(config, {
+    templateName: config.startChatTemplateName,
+    params,
+    fallback: `Start chat (${config.startChatTemplateName}): ${params.join(' · ')}`,
+  });
+  await db.transaction(async (trx) => {
+    await inboxRepository.insertMessage(trx, {
+      conversationId: id,
+      direction: 'out',
+      waMessageId,
+      type: 'template',
+      body,
+      status: 'sent',
+      sentBy: auth.user.id,
+      at: new Date(),
+    });
+    await auditRepository.record(
+      {
+        actorUserId: auth.user.id,
+        action: 'whatsapp.chat_started',
+        entityType: 'customer',
+        entityId: conversation.customer?.id ?? null,
+        branchId: conversation.branch.id,
+        details: { mobile: conversation.mobile, template: config.startChatTemplateName },
+      },
+      trx,
+    );
+  });
+}
+
+/** A file in the inbox, for someone who can see its branch; a customer's file is fetched first if needed. */
+export async function getMedia(auth, mediaId) {
+  let media = await inboxMedia.findMedia(mediaId);
+  if (!media || !hasBranches(auth, [media.branchId])) throw notFound('File not found.');
+  if (media.state === 'pending' || media.state === 'downloading') media = await inboxMedia.fetchIncomingMedia(mediaId);
+  return media;
 }

@@ -131,6 +131,23 @@ const envSchema = z.object({
       }
       return params;
     }),
+  // Optional: an approved template the inbox's Start chat button sends, to open a conversation
+  // with a customer who has not written in the last 24 hours. Its body {{1}}, {{2}}, … are
+  // filled in this order. A branch may override the name with
+  // WHATSAPP_<BRANCH CODE>_START_CHAT_TEMPLATE_NAME.
+  WHATSAPP_START_CHAT_TEMPLATE_NAME: z.string().trim().min(1).optional(),
+  WHATSAPP_START_CHAT_TEMPLATE_PARAMS: z
+    .string()
+    .default('customer,branch')
+    .transform((value, ctx) => {
+      const params = value.split(',').map((p) => p.trim()).filter(Boolean);
+      const unknown = params.filter((p) => !['customer', 'branch'].includes(p));
+      if (unknown.length) {
+        ctx.addIssue({ code: 'custom', message: `Unknown start chat template params: ${unknown.join(', ')} (use customer, branch).` });
+        return z.NEVER;
+      }
+      return params;
+    }),
   // Store name printed at the top of bill PDFs. Each branch may add lines under it with
   // BILL_<BRANCH CODE>_HEADER, lines separated by "|" (address, phone, GSTIN, DL no.).
   BILL_STORE_NAME: z.string().trim().min(1).default('Shivam Medical Store'),

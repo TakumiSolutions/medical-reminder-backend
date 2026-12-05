@@ -106,17 +106,75 @@ export function sendDeliveryTemplate(config, { mobile, params }) {
 }
 
 /**
- * Uploads a PDF to WhatsApp (kept by Meta for 30 days).
+ * Uploads a file to WhatsApp (kept by Meta for 30 days).
  * @returns {Promise<string>} the media id
  */
-export async function uploadPdf(config, { buffer, filename }) {
+export async function uploadMedia(config, { buffer, filename, mimeType }) {
   const form = new FormData();
   form.append('messaging_product', 'whatsapp');
-  form.append('type', 'application/pdf');
-  form.append('file', new Blob([buffer], { type: 'application/pdf' }), filename);
+  form.append('type', mimeType);
+  form.append('file', new Blob([buffer], { type: mimeType }), filename);
   const payload = await request(config, 'media', form);
   if (!payload?.id) throw new WhatsAppError('WhatsApp accepted the upload but returned no media id.', { retryable: false });
   return payload.id;
+}
+
+/** Uploads a PDF to WhatsApp. @returns {Promise<string>} the media id */
+export function uploadPdf(config, { buffer, filename }) {
+  return uploadMedia(config, { buffer, filename, mimeType: 'application/pdf' });
+}
+
+/**
+ * Sends uploaded media as a free-form message (only within 24 hours of the customer's last
+ * message). `kind` is image, video, audio or document; audio takes no caption.
+ * @returns {Promise<string>} the WhatsApp message id
+ */
+export function sendMedia(config, { mobile, kind, mediaId, caption, filename }) {
+  const media = { id: mediaId };
+  if (caption && kind !== 'audio') media.caption = caption;
+  if (kind === 'document' && filename) media.filename = filename;
+  return post(config, { messaging_product: 'whatsapp', to: mobile.replace(/^\+/, ''), type: kind, [kind]: media });
+}
+
+/** Sends the branch's start-chat template (to open a conversation outside the 24 hours). */
+export function sendStartChatTemplate(config, { mobile, params }) {
+  return post(config, templateMessage({ mobile, templateName: config.startChatTemplateName, language: config.language, params }));
+}
+
+/**
+ * Downloads a file a customer sent: asks Meta for its address, then fetches it with the
+ * branch's token. Files larger than `maxBytes` are not downloaded.
+ * @returns {Promise<{ buffer?: Buffer, mimeType: string, size: number, tooLarge: boolean }>}
+ */
+export async function downloadMedia(config, waMediaId, { maxBytes }) {
+  const auth = { Authorization: `Bearer ${config.accessToken}` };
+  let info;
+  try {
+    const response = await fetch(`https://graph.facebook.com/${env.WHATSAPP_API_VERSION}/${encodeURIComponent(waMediaId)}`, {
+      headers: auth,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    info = await response.json().catch(() => null);
+    if (!response.ok) throw toWhatsAppError(response.status, info);
+  } catch (error) {
+    if (error instanceof WhatsAppError) throw error;
+    throw new WhatsAppError(`Could not reach WhatsApp: ${error.message}`, { retryable: true });
+  }
+  const mimeType = String(info?.mime_type ?? 'application/octet-stream').split(';')[0].trim();
+  const size = Number(info?.file_size ?? 0);
+  if (size > maxBytes) return { mimeType, size, tooLarge: true };
+  if (!info?.url) throw new WhatsAppError('WhatsApp gave no address for the file.', { retryable: false });
+
+  let response;
+  try {
+    response = await fetch(info.url, { headers: auth, signal: AbortSignal.timeout(60_000) });
+  } catch (error) {
+    throw new WhatsAppError(`Could not download the file from WhatsApp: ${error.message}`, { retryable: true });
+  }
+  if (!response.ok) throw new WhatsAppError(`Downloading the file from WhatsApp failed (HTTP ${response.status}).`, { retryable: response.status >= 500 });
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > maxBytes) return { mimeType, size: buffer.length, tooLarge: true };
+  return { buffer, mimeType, size: buffer.length, tooLarge: false };
 }
 
 /**

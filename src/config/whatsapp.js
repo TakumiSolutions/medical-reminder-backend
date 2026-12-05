@@ -19,6 +19,8 @@ export function whatsappConfigFor(branchCode, source = process.env) {
     reminderBillTemplateName: read('REMINDER_BILL_TEMPLATE_NAME') ?? env.WHATSAPP_REMINDER_BILL_TEMPLATE_NAME ?? null,
     billTemplateName: read('BILL_TEMPLATE_NAME') ?? env.WHATSAPP_BILL_TEMPLATE_NAME,
     deliveryTemplateName: read('DELIVERY_TEMPLATE_NAME') ?? env.WHATSAPP_DELIVERY_TEMPLATE_NAME,
+    // Opens a chat with a customer outside the 24 hours; the inbox's Start chat button is off without it.
+    startChatTemplateName: read('START_CHAT_TEMPLATE_NAME') ?? env.WHATSAPP_START_CHAT_TEMPLATE_NAME ?? null,
     language: read('TEMPLATE_LANGUAGE') ?? env.WHATSAPP_TEMPLATE_LANGUAGE,
     // Only used to show the full text of sent templates in the inbox.
     businessAccountId: read('BUSINESS_ACCOUNT_ID') ?? env.WHATSAPP_BUSINESS_ACCOUNT_ID ?? null,

@@ -25,6 +25,7 @@ describe('WhatsApp branch config', () => {
       reminderBillTemplateName: null,
       billTemplateName: 'bill_copy',
       deliveryTemplateName: 'delivery_assigned',
+      startChatTemplateName: null,
       language: 'en',
       businessAccountId: null,
     });
