@@ -6,6 +6,7 @@ import * as accessRepository from '../repositories/accessRepository.js';
 import * as reminderRepository from '../repositories/reminderRepository.js';
 import { todayIn } from '../utils/dates.js';
 import { recordReminderSent } from './inboxService.js';
+import { sentTemplateText } from './templateText.js';
 import * as billSendRepository from '../repositories/billSendRepository.js';
 import { billFilename, printedDate } from './billPdf.js';
 import { billPdfFor } from './billSender.js';
@@ -46,30 +47,39 @@ export async function configuredBranches() {
  * Without that template, the plain text template is used.
  */
 async function deliverReminder(reminder, config, params) {
-  if (!config.reminderBillTemplateName) return sendTemplate(config, { mobile: reminder.mobile, params });
+  if (!config.reminderBillTemplateName) {
+    return { messageId: await sendTemplate(config, { mobile: reminder.mobile, params }), templateName: config.templateName };
+  }
   const bill = reminder.agentBillId ? await billSendRepository.loadBill(reminder.agentBillId) : null;
   if (!bill) {
     throw new WhatsAppError('This reminder has no bill to attach, and reminders are sent with a bill only.', { retryable: false });
   }
   const filename = billFilename(bill.billNo);
   const mediaId = await uploadPdf(config, { buffer: await billPdfFor(bill), filename });
-  return sendReminderBillTemplate(config, { mobile: reminder.mobile, mediaId, filename, params });
+  const messageId = await sendReminderBillTemplate(config, { mobile: reminder.mobile, mediaId, filename, params });
+  return { messageId, templateName: config.reminderBillTemplateName, filename };
 }
 
 async function sendOne(reminder, config) {
   if (!(await reminderRepository.claimForSending(reminder.id))) return 'skipped';
   try {
     const params = templateParams(reminder);
-    const messageId = await deliverReminder(reminder, config, params);
+    const { messageId, templateName, filename } = await deliverReminder(reminder, config, params);
     await reminderRepository.markSent(reminder.id, messageId);
     // Shown in the WhatsApp inbox; the reminder is already sent if this fails.
+    const body = await sentTemplateText(config, {
+      templateName,
+      params,
+      filename,
+      fallback: `Reminder (${filename ? `${templateName}, with bill` : templateName}): ${params.join(' · ')}`,
+    });
     await recordReminderSent({
       branchId: reminder.branchId,
       mobile: reminder.mobile,
       customerId: reminder.customerId,
       reminderId: reminder.id,
       waMessageId: messageId,
-      body: `Reminder (${config.reminderBillTemplateName ? `${config.reminderBillTemplateName}, with bill` : config.templateName}): ${params.join(' · ')}`,
+      body,
     }).catch((error) => console.error(`Adding reminder ${reminder.id} to the inbox failed:`, error.message));
     return 'sent';
   } catch (error) {

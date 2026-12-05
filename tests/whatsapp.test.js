@@ -6,6 +6,7 @@ import { billPdfFor, billTemplateParams } from '../src/services/billSender.js';
 import { memoDate, memoTime } from '../src/services/billMemoPdf.js';
 import { billTemplateFor } from '../src/services/billTemplates.js';
 import { localTime, templateParams } from '../src/services/reminderSender.js';
+import { clearTemplateCache, renderTemplate, sentTemplateText } from '../src/services/templateText.js';
 import { cleanParam, templateMessage, toWhatsAppError } from '../src/services/whatsappClient.js';
 
 describe('WhatsApp branch config', () => {
@@ -25,6 +26,7 @@ describe('WhatsApp branch config', () => {
       billTemplateName: 'bill_copy',
       deliveryTemplateName: 'delivery_assigned',
       language: 'en',
+      businessAccountId: null,
     });
   });
 
@@ -212,5 +214,49 @@ describe("bills on the branch's Cash Memo", () => {
   it('falls back to the plain bill for a branch without a memo design', async () => {
     const pdf = await billPdfFor({ ...bill, branch: { id: 3, code: 'other', name: 'Other' } });
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  });
+});
+
+describe('sent template text for the inbox', () => {
+  const components = [
+    { type: 'HEADER', format: 'DOCUMENT' },
+    { type: 'BODY', text: 'નમસ્તે {{1}}, {{2}}\n\nHello {{1}}, your bill of {{2}} from {{3}}.' },
+    { type: 'FOOTER', text: 'Shivam Medical' },
+    { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Stop' }] },
+  ];
+  const config = { businessAccountId: '555', accessToken: 't', language: 'en' };
+
+  it('fills the body and shows header, footer and buttons', () => {
+    assert.equal(
+      renderTemplate(components, { params: ['RAM', '27-11-2026', 'Speedwell'], filename: 'Bill_12.pdf' }),
+      '[PDF] Bill_12.pdf\n\nનમસ્તે RAM, 27-11-2026\n\nHello RAM, your bill of 27-11-2026 from Speedwell.\n\nShivam Medical\n\n[Stop]',
+    );
+  });
+
+  it('reads the template from Meta once and picks the exact name and language', async (t) => {
+    clearTemplateCache();
+    const fetchMock = t.mock.method(globalThis, 'fetch', async (url) => {
+      assert.match(String(url), /\/555\/message_templates\?name=medicine_reminder_bill/);
+      return Response.json({
+        data: [
+          { name: 'medicine_reminder_bill_v2', language: 'en', components: [{ type: 'BODY', text: 'wrong' }] },
+          { name: 'medicine_reminder_bill', language: 'gu', components: [{ type: 'BODY', text: 'wrong' }] },
+          { name: 'medicine_reminder_bill', language: 'en', components },
+        ],
+      });
+    });
+    const args = { templateName: 'medicine_reminder_bill', params: ['RAM', 'x', 'y'], filename: 'B.pdf', fallback: 'summary' };
+    assert.match(await sentTemplateText(config, args), /^\[PDF\] B\.pdf\n\nનમસ્તે RAM, x/);
+    await sentTemplateText(config, args);
+    assert.equal(fetchMock.mock.callCount(), 1);
+  });
+
+  it('keeps the summary without an account id or when Meta fails', async (t) => {
+    clearTemplateCache();
+    t.mock.method(console, 'warn', () => {});
+    const args = { templateName: 'bill_copy', params: [], fallback: 'summary' };
+    assert.equal(await sentTemplateText({ ...config, businessAccountId: null }, args), 'summary');
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ error: { message: 'bad token' } }, { status: 400 }));
+    assert.equal(await sentTemplateText(config, args), 'summary');
   });
 });

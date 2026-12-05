@@ -2,7 +2,8 @@ import { env } from './env.js';
 
 /**
  * WhatsApp Cloud API settings for a branch, from WHATSAPP_<CODE>_PHONE_NUMBER_ID and
- * WHATSAPP_<CODE>_ACCESS_TOKEN (optionally _TEMPLATE_NAME and _TEMPLATE_LANGUAGE), or null
+ * WHATSAPP_<CODE>_ACCESS_TOKEN (optionally _TEMPLATE_NAME, _TEMPLATE_LANGUAGE and
+ * _BUSINESS_ACCOUNT_ID), or null
  * when the branch has no WhatsApp number configured.
  */
 export function whatsappConfigFor(branchCode, source = process.env) {
@@ -19,6 +20,8 @@ export function whatsappConfigFor(branchCode, source = process.env) {
     billTemplateName: read('BILL_TEMPLATE_NAME') ?? env.WHATSAPP_BILL_TEMPLATE_NAME,
     deliveryTemplateName: read('DELIVERY_TEMPLATE_NAME') ?? env.WHATSAPP_DELIVERY_TEMPLATE_NAME,
     language: read('TEMPLATE_LANGUAGE') ?? env.WHATSAPP_TEMPLATE_LANGUAGE,
+    // Only used to show the full text of sent templates in the inbox.
+    businessAccountId: read('BUSINESS_ACCOUNT_ID') ?? env.WHATSAPP_BUSINESS_ACCOUNT_ID ?? null,
   };
 }
 

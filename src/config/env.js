@@ -79,6 +79,10 @@ const envSchema = z.object({
   // others, and everything when unset, use WHATSAPP_TEMPLATE_NAME. A branch may override it with
   // WHATSAPP_<BRANCH CODE>_REMINDER_BILL_TEMPLATE_NAME.
   WHATSAPP_REMINDER_BILL_TEMPLATE_NAME: z.string().min(1).optional(),
+  // WhatsApp Business Account id (WhatsApp Manager / API Setup). Optional: with it, the inbox
+  // shows the full text of sent templates instead of a summary. A branch on another account
+  // may set WHATSAPP_<BRANCH CODE>_BUSINESS_ACCOUNT_ID.
+  WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().trim().regex(/^\d+$/, 'Use the numeric account id.').optional(),
   WHATSAPP_TEMPLATE_PARAMS: z
     .string()
     .default('customer,medicine')

@@ -17,6 +17,7 @@ import { billTemplateFor } from './billTemplates.js';
 import { recordBillSent } from './inboxService.js';
 import { parseRemarkDays } from './reminderRules.js';
 import { configuredBranches } from './reminderSender.js';
+import { sentTemplateText } from './templateText.js';
 import { sendBillTemplate, uploadPdf } from './whatsappClient.js';
 
 const RUN_INTERVAL_MS = 2 * 60 * 1000;
@@ -65,14 +66,20 @@ async function deliver(bill, mobile, config) {
 }
 
 /** Shown in the branch's WhatsApp inbox; the bill is already sent if this fails. */
-function addToInbox(bill, mobile, messageId, sentBy) {
+async function addToInbox(bill, mobile, messageId, sentBy, config) {
+  const body = await sentTemplateText(config, {
+    templateName: config.billTemplateName,
+    params: billTemplateParams(bill),
+    filename: billFilename(bill.billNo),
+    fallback: `Bill ${bill.billNo} (${printedDate(bill.billDate)}, ${rupees(bill.total)}) sent as PDF`,
+  });
   return recordBillSent({
     branchId: bill.branch.id,
     mobile,
     customerId: bill.customerId,
     waMessageId: messageId,
     sentBy,
-    body: `Bill ${bill.billNo} (${printedDate(bill.billDate)}, ${rupees(bill.total)}) sent as PDF`,
+    body,
   }).catch((error) => console.error(`Adding bill ${bill.id} to the inbox failed:`, error.message));
 }
 
@@ -83,7 +90,7 @@ async function sendQueued(row, config) {
     if (!bill) throw Object.assign(new Error('The bill no longer exists.'), { retryable: false });
     const messageId = await deliver(bill, row.mobile, config);
     await billSendRepository.markSent(row.id, messageId);
-    await addToInbox(bill, row.mobile, messageId, null);
+    await addToInbox(bill, row.mobile, messageId, null, config);
     return 'sent';
   } catch (error) {
     const final = !error.retryable || row.attempts + 1 >= MAX_ATTEMPTS;
@@ -165,7 +172,7 @@ export async function sendBillNow(auth, agentBillId) {
     throw new AppError(502, 'WHATSAPP_SEND_FAILED', `WhatsApp did not send the bill: ${error.message}`);
   }
   await billSendRepository.markSent(id, messageId);
-  await addToInbox(bill, bill.phone, messageId, auth.user.id);
+  await addToInbox(bill, bill.phone, messageId, auth.user.id, config);
   await auditRepository
     .record({
       actorUserId: auth.user.id,
