@@ -1,6 +1,7 @@
 // Sends each day's reminders on WhatsApp from WHATSAPP_SEND_TIME (India time), using the
 // branch's own WhatsApp number. Branches without a configured number are left as they are.
 import { env } from '../config/env.js';
+import { branchDisplayName } from './branchDisplayName.js';
 import { whatsappConfigFor } from '../config/whatsapp.js';
 import * as accessRepository from '../repositories/accessRepository.js';
 import * as reminderRepository from '../repositories/reminderRepository.js';
@@ -27,7 +28,7 @@ export function templateParams(reminder, order = env.WHATSAPP_TEMPLATE_PARAMS) {
   const values = {
     customer: reminder.customerName,
     medicine: reminder.medicine,
-    branch: reminder.branchName,
+    branch: branchDisplayName(reminder.branchName),
     billdate: printedDate(reminder.billDate),
   };
   return order.map((name) => values[name]);

@@ -18,6 +18,7 @@ import { recordBillSent } from './inboxService.js';
 import { parseRemarkDays } from './reminderRules.js';
 import { configuredBranches } from './reminderSender.js';
 import { sentTemplateText } from './templateText.js';
+import { branchDisplayName } from './branchDisplayName.js';
 import { sendBillTemplate, uploadPdf } from './whatsappClient.js';
 
 const RUN_INTERVAL_MS = 2 * 60 * 1000;
@@ -36,7 +37,7 @@ export function billTemplateParams(bill, order = env.WHATSAPP_BILL_TEMPLATE_PARA
     billno: bill.billNo,
     billdate: printedDate(bill.billDate),
     total: rupees(bill.total),
-    branch: bill.branch.name,
+    branch: branchDisplayName(bill.branch.name),
   };
   return order.map((name) => values[name]);
 }

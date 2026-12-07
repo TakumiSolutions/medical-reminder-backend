@@ -1,6 +1,7 @@
 // WhatsApp inbox: customer replies arrive through the Meta webhook and are stored per branch
 // number; reminders sent and staff replies are stored in the same conversations. Users only
 // see conversations of their own branches (Superadmin sees every branch).
+import { branchDisplayName } from './branchDisplayName.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { env } from '../config/env.js';
 import { hasBranches } from '../config/permissions.js';
@@ -368,7 +369,7 @@ export async function startChat(auth, id) {
   const conversation = await loadConversation(auth, id);
   const config = await branchConfig(conversation);
   if (!config.startChatTemplateName) throw conflict('No start-chat template is set up (WHATSAPP_START_CHAT_TEMPLATE_NAME).');
-  const values = { customer: conversation.customer?.fullName ?? conversation.profileName ?? 'Customer', branch: conversation.branch.name };
+  const values = { customer: conversation.customer?.fullName ?? conversation.profileName ?? 'Customer', branch: branchDisplayName(conversation.branch.name) };
   const params = env.WHATSAPP_START_CHAT_TEMPLATE_PARAMS.map((name) => values[name]);
 
   let waMessageId;
