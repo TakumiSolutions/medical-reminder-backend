@@ -305,11 +305,10 @@ function drawRuns(doc, runs, x, baseline, { width, align = 'left' } = {}) {
   });
 }
 
-/** Link area for `url` at (x, y, w, h) in drawing units; annotations use page units, not the scaled ones. */
+/** Link area for `url` at (x, y, w, h) in drawing units. PDFKit maps annotation rects through the
+ * current transform (the page translate + scale) itself, so the coordinates go in unconverted. */
 function addLink(doc, url, x, y, w, h) {
-  const tx = (PAGE_W - W * SCALE) / 2;
-  const ty = (PAGE_H - H * SCALE) / 2;
-  doc.link(tx + x * SCALE, ty + y * SCALE, w * SCALE, h * SCALE, url);
+  doc.link(x, y, w, h, url);
 }
 
 // Material-style 24 × 24 icon outlines for the Location and Call logos.
