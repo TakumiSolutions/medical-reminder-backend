@@ -247,11 +247,12 @@ export async function list({ view, today, search, scopeBranchIds, branchId, sche
 }
 
 /** Counts per view, for the tab badges. */
-export async function countByView({ today, scopeBranchIds, scheduledFrom, scheduledTo }) {
+export async function countByView({ today, scopeBranchIds, branchId, scheduledFrom, scheduledTo }) {
   const entries = await Promise.all(
     REMINDER_VIEWS.map(async (view) => {
       const query = db('reminder_cycles');
       if (scopeBranchIds) query.whereIn('reminder_cycles.branch_id', scopeBranchIds);
+      if (branchId) query.where('reminder_cycles.branch_id', branchId);
       VIEWS[view](query, today);
       filterByScheduledDate(query, scheduledFrom, scheduledTo);
       const [{ total }] = await query.count({ total: '*' });

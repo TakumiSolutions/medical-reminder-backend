@@ -89,7 +89,7 @@ export const createPendingOrderSchema = z.object({
   patientType: z.enum(['reminder', 'walk_in']).optional(),
   delivery: z.discriminatedUnion('method', [
     z.object({
-      method: z.literal('delivery'),
+      method: z.enum(['delivery', 'courier']),
       items: orderItemsField,
       remarks: remarksField,
       address: z.string({ error: 'Enter the delivery address.' }).trim().min(1, 'Enter the delivery address.').max(500),

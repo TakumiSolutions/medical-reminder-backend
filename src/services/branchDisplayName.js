@@ -1,7 +1,7 @@
 // The branch name as customers see it in WhatsApp messages ("Thank you for shopping with …").
 const FULL_NAMES = {
-  central: 'Shivam Medical Store, Indira Circle Branch',
-  speedwell: 'Shivam Medical Store, Speedwell Branch',
+  central: 'Shivam Medical Center, Indira Circle Branch, Rajkot',
+  speedwell: 'Shivam Medical Store, Speedwell Branch, Rajkot',
 };
 
 /** Full customer-facing name for a branch name (e.g. "Speedwell"); unknown names are returned as they are. */

@@ -113,7 +113,7 @@ export async function schedule(auth, { customerId, items }) {
 export async function listCycles(auth, { view, search, branchId, scheduledFrom, scheduledTo, page, pageSize }) {
   if (branchId && !hasBranches(auth, [branchId])) throw forbidden('You do not have access to that branch.');
   const now = today();
-  const scope = { today: now, scopeBranchIds: auth.branchIds, scheduledFrom, scheduledTo };
+  const scope = { today: now, scopeBranchIds: auth.branchIds, branchId, scheduledFrom, scheduledTo };
   const [{ items, total }, counts] = await Promise.all([
     reminderRepository.list({
       view,
@@ -221,7 +221,7 @@ async function createOrderDelivery(trx, auth, cycle, { method, address, saveAddr
         medicine: cycle.medicine,
         items: items.map((i) => `${i.medicine}${i.dosage ? ` (${i.dosage})` : ''} × ${i.quantity}`),
         method,
-        ...(method === 'delivery' && { address }),
+        ...(method !== 'pickup' && { address }),
         ...(remarks && { remarks }),
       },
     },
@@ -280,7 +280,7 @@ export async function editOrder(auth, id, { method, address, saveAddress, remark
           medicine,
           items: items.map((i) => `${i.medicine}${i.dosage ? ` (${i.dosage})` : ''} × ${i.quantity}`),
           method,
-          ...(method === 'delivery' && { address }),
+          ...(method !== 'pickup' && { address }),
           ...(remarks && { remarks }),
         },
       },
@@ -342,7 +342,7 @@ export async function createPendingOrder(auth, { branchId, fullName, mobile, pat
   const now = today();
   try {
     const id = await db.transaction(async (trx) => {
-      const address = delivery.method === 'delivery' ? delivery.address : null;
+      const address = delivery.method !== 'pickup' ? delivery.address : null;
       // An existing customer's details are kept; a new one is saved with the delivery address.
       const customer = await createOrLinkCustomer(trx, auth, { fullName, mobile, address }, [branchId]);
       const medicine = joinMedicines([...new Set(delivery.items.map((i) => i.medicine))]);

@@ -68,7 +68,7 @@ describe('WhatsApp template message', () => {
   it('fills parameters from the reminder in the configured order', () => {
     const reminder = { customerName: 'Asha', medicine: 'TELMA 40', branchName: 'Central', billDate: '2026-11-15' };
     assert.deepEqual(templateParams(reminder, ['customer', 'medicine']), ['Asha', 'TELMA 40']);
-    assert.deepEqual(templateParams(reminder, ['branch', 'billdate', 'customer']), ['Shivam Medical Store, Indira Circle Branch', '15-11-2026', 'Asha']);
+    assert.deepEqual(templateParams(reminder, ['branch', 'billdate', 'customer']), ['Shivam Medical Center, Indira Circle Branch, Rajkot', '15-11-2026', 'Asha']);
   });
 });
 
@@ -121,7 +121,7 @@ describe('WhatsApp bill', () => {
       { type: 'header', parameters: [{ type: 'document', document: { id: 'MEDIA1', filename: 'Bill-CA-T-107953.pdf' } }] },
       {
         type: 'body',
-        parameters: ['RAVIBHAI', 'CA-T/107953', '16-11-2026', '₹465.00', 'Shivam Medical Store, Indira Circle Branch'].map((text) => ({ type: 'text', text })),
+        parameters: ['RAVIBHAI', 'CA-T/107953', '16-11-2026', '₹465.00', 'Shivam Medical Center, Indira Circle Branch, Rajkot'].map((text) => ({ type: 'text', text })),
       },
     ]);
   });

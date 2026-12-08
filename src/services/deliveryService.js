@@ -110,7 +110,7 @@ export function deliveryTemplateParams(delivery, assignee, order = env.WHATSAPP_
     staff: assignee.fullName,
     customer: delivery.customer.fullName,
     mobile: delivery.customer.mobile,
-    address: delivery.method === 'pickup' ? 'Store pickup' : delivery.address,
+    address: delivery.method === 'pickup' ? 'Store pickup' : delivery.method === 'courier' ? `Courier: ${delivery.address}` : delivery.address,
     medicines: orderText(delivery),
     branch: delivery.branch.name,
   };

@@ -155,7 +155,7 @@ export async function create(conn, { reminderCycleId, customerId, branchId, meth
     customer_id: customerId,
     branch_id: branchId,
     method,
-    address: method === 'delivery' ? address : null,
+    address: method !== 'pickup' ? address : null,
     remarks,
     created_by: userId,
     assigned_to: assignedTo,
@@ -173,7 +173,7 @@ export async function create(conn, { reminderCycleId, customerId, branchId, meth
 export async function updateOrder(conn, id, { method, address, remarks = null, items }) {
   await conn('deliveries')
     .where({ id })
-    .update({ method, address: method === 'delivery' ? address : null, remarks, updated_at: conn.fn.now() });
+    .update({ method, address: method !== 'pickup' ? address : null, remarks, updated_at: conn.fn.now() });
   await conn('delivery_items').where({ delivery_id: id }).delete();
   await conn('delivery_items').insert(
     items.map((item, index) => ({ delivery_id: id, line_no: index + 1, medicine: item.medicine, dosage: item.dosage ?? null, quantity: item.quantity })),
