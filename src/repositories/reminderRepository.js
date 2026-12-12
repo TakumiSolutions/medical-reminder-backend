@@ -207,9 +207,15 @@ export async function list({ view, today, search, scopeBranchIds, branchId, sche
   const [{ total }] = await query.clone().count({ total: '*' });
   const rows = await query
     .select(CYCLE_COLUMNS)
-    // Outcomes: most recently marked first. Otherwise soonest upcoming reminder first.
+    // Ordered customers: undelivered first, then delivered; each group is newest order first.
+    // Other outcomes are most recently marked first. Active lists use their next reminder date.
     .modify((q) => {
-      if (OUTCOME_VIEWS.has(view)) q.orderBy('reminder_cycles.outcome_at', 'desc');
+      if (view === 'ordered') {
+        q.orderByRaw(
+          "CASE WHEN EXISTS (SELECT 1 FROM deliveries d WHERE d.reminder_cycle_id = reminder_cycles.id AND d.status = 'delivered') THEN 1 ELSE 0 END ASC",
+        );
+        q.orderBy('reminder_cycles.outcome_at', 'desc');
+      } else if (OUTCOME_VIEWS.has(view)) q.orderBy('reminder_cycles.outcome_at', 'desc');
       else q.orderByRaw(`${LAST_DATE} ${view === 'active' || view === 'due' ? 'ASC' : 'DESC'}`);
     })
     .orderBy('reminder_cycles.id', 'desc')
