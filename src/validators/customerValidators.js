@@ -10,7 +10,7 @@ const optionalText = (max) =>
     .nullish()
     .transform((value) => (value === undefined ? undefined : value || null));
 
-const customerFields = {
+export const customerFields = {
   fullName: z.string().trim().min(1, 'Patient name is required.').max(150, 'Must be at most 150 characters.'),
   mobile: z.union([z.string(), z.number()]).transform((value, ctx) => {
     const result = normalizeIndianMobile(value);
@@ -30,6 +30,12 @@ const branchIdsArray = z
   .max(50)
   .transform((ids) => [...new Set(ids)]);
 const branchIdsField = branchIdsArray.refine((ids) => ids.length > 0, 'Select at least one branch.');
+
+export const discountPercentField = z
+  .number({ error: 'Enter the discount percentage.' })
+  .gt(0, 'Must be more than 0%.')
+  .max(100, 'At most 100%.')
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Use at most 2 decimals.');
 
 export const customerIdParamsSchema = z.object({
   id: z.string().regex(/^\d+$/, 'Invalid customer id.'),
@@ -55,6 +61,8 @@ export const updateCustomerSchema = z
     address: customerFields.address,
     usualDoctor: customerFields.usualDoctor,
     notes: customerFields.notes,
+    // Special customer discount in percent; null makes them a regular customer again.
+    discountPercent: discountPercentField.nullable().optional(),
     // The caller's own branches only; may be empty if the customer keeps another branch.
     branchIds: branchIdsArray.optional(),
   })

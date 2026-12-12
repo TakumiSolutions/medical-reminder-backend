@@ -5,6 +5,8 @@ import { validate } from '../middleware/validate.js';
 import * as reminderService from '../services/reminderService.js';
 import {
   cancelReminderSchema,
+  createPendingOrderSchema,
+  editOrderSchema,
   cycleIdParamsSchema,
   listRemindersQuerySchema,
   recordOutcomeSchema,
@@ -49,6 +51,11 @@ reminderRoutes.post(
   },
 );
 
+// Pending medicine order (out of stock): goes straight to Ordered. Open to every user.
+reminderRoutes.post('/pending-orders', requirePermission(PERMISSIONS.PENDING_ORDERS_CREATE), validate({ body: createPendingOrderSchema }), async (req, res) => {
+  res.status(201).json({ reminder: await reminderService.createPendingOrder(req.auth, req.body) });
+});
+
 reminderRoutes.post(
   '/:id/cancel',
   canManage,
@@ -65,6 +72,16 @@ reminderRoutes.post(
   validate({ params: cycleIdParamsSchema, body: recordOutcomeSchema }),
   async (req, res) => {
     res.json({ reminder: await reminderService.recordOutcome(req.auth, req.params.id, req.body) });
+  },
+);
+
+// Edit an Ordered entry's medicines, delivery method and address.
+reminderRoutes.patch(
+  '/:id/order',
+  canManage,
+  validate({ params: cycleIdParamsSchema, body: editOrderSchema }),
+  async (req, res) => {
+    res.json({ reminder: await reminderService.editOrder(req.auth, req.params.id, req.body) });
   },
 );
 

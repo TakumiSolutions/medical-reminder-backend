@@ -8,6 +8,11 @@ const TRANSITIONS = {
     out_for_delivery: ['delivered', 'failed'],
     failed: ['pending'],
   },
+  courier: {
+    pending: ['out_for_delivery', 'failed'],
+    out_for_delivery: ['delivered', 'failed'],
+    failed: ['pending'],
+  },
   pickup: {
     pending: ['delivered', 'failed'],
     failed: ['pending'],

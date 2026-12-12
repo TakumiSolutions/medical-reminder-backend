@@ -6,6 +6,7 @@ import { billPdfFor, billTemplateParams } from '../src/services/billSender.js';
 import { memoDate, memoTime } from '../src/services/billMemoPdf.js';
 import { billTemplateFor } from '../src/services/billTemplates.js';
 import { localTime, templateParams } from '../src/services/reminderSender.js';
+import { clearTemplateCache, renderTemplate, sentTemplateText } from '../src/services/templateText.js';
 import { cleanParam, templateMessage, toWhatsAppError } from '../src/services/whatsappClient.js';
 
 describe('WhatsApp branch config', () => {
@@ -21,8 +22,12 @@ describe('WhatsApp branch config', () => {
       phoneNumberId: '1234567890',
       accessToken: 'EAAG-central',
       templateName: 'medicine_reminder',
+      reminderBillTemplateName: null,
       billTemplateName: 'bill_copy',
+      deliveryTemplateName: 'delivery_assigned',
+      startChatTemplateName: null,
       language: 'en',
+      businessAccountId: null,
     });
   });
 
@@ -63,7 +68,7 @@ describe('WhatsApp template message', () => {
   it('fills parameters from the reminder in the configured order', () => {
     const reminder = { customerName: 'Asha', medicine: 'TELMA 40', branchName: 'Central', billDate: '2026-11-15' };
     assert.deepEqual(templateParams(reminder, ['customer', 'medicine']), ['Asha', 'TELMA 40']);
-    assert.deepEqual(templateParams(reminder, ['branch', 'billdate', 'customer']), ['Central', '2026-11-15', 'Asha']);
+    assert.deepEqual(templateParams(reminder, ['branch', 'billdate', 'customer']), ['Shivam Medical Center, Indira Circle Branch, Rajkot', '15-11-2026', 'Asha']);
   });
 });
 
@@ -116,7 +121,7 @@ describe('WhatsApp bill', () => {
       { type: 'header', parameters: [{ type: 'document', document: { id: 'MEDIA1', filename: 'Bill-CA-T-107953.pdf' } }] },
       {
         type: 'body',
-        parameters: ['RAVIBHAI', 'CA-T/107953', '16-11-2026', '₹465.00', 'Central'].map((text) => ({ type: 'text', text })),
+        parameters: ['RAVIBHAI', 'CA-T/107953', '16-11-2026', '₹465.00', 'Shivam Medical Center, Indira Circle Branch, Rajkot'].map((text) => ({ type: 'text', text })),
       },
     ]);
   });
@@ -186,16 +191,18 @@ describe("bills on the branch's Cash Memo", () => {
       assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
       assert.equal(pages(pdf), 1);
     }
-    const long = await billPdfFor({ ...bill, items: Array.from({ length: 40 }, () => bill.items[0]) });
+    const long = await billPdfFor({ ...bill, items: Array.from({ length: 40 }, () => bill.items[0]) }, { backPage: false });
     assert.equal(pages(long), 3);
   });
 
-  it('adds the printed back page where the branch has one, unless printing', async () => {
+  it('adds the branches page after the bill (both branches), unless asked not to', async () => {
     const speedwell = { ...bill, branch: { ...bill.branch, code: 'speedwell' } };
     assert.equal(pages(await billPdfFor(speedwell)), 2);
     assert.equal(pages(await billPdfFor(speedwell, { backPage: false })), 1);
-    // Central has no back page yet.
-    assert.equal(pages(await billPdfFor({ ...bill, branch: { ...bill.branch, code: 'central' } })), 1);
+    // Central gets the same back page.
+    const central = { ...bill, branch: { ...bill.branch, code: 'central' } };
+    assert.equal(pages(await billPdfFor(central)), 2);
+    assert.equal(pages(await billPdfFor(central, { backPage: false })), 1);
   });
 
   it('makes memo pages 21 × 11 cm', async () => {
@@ -208,5 +215,49 @@ describe("bills on the branch's Cash Memo", () => {
   it('falls back to the plain bill for a branch without a memo design', async () => {
     const pdf = await billPdfFor({ ...bill, branch: { id: 3, code: 'other', name: 'Other' } });
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  });
+});
+
+describe('sent template text for the inbox', () => {
+  const components = [
+    { type: 'HEADER', format: 'DOCUMENT' },
+    { type: 'BODY', text: 'નમસ્તે {{1}}, {{2}}\n\nHello {{1}}, your bill of {{2}} from {{3}}.' },
+    { type: 'FOOTER', text: 'Shivam Medical' },
+    { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Stop' }] },
+  ];
+  const config = { businessAccountId: '555', accessToken: 't', language: 'en' };
+
+  it('fills the body and shows header, footer and buttons', () => {
+    assert.equal(
+      renderTemplate(components, { params: ['RAM', '27-11-2026', 'Speedwell'], filename: 'Bill_12.pdf' }),
+      '[PDF] Bill_12.pdf\n\nનમસ્તે RAM, 27-11-2026\n\nHello RAM, your bill of 27-11-2026 from Speedwell.\n\nShivam Medical\n\n[Stop]',
+    );
+  });
+
+  it('reads the template from Meta once and picks the exact name and language', async (t) => {
+    clearTemplateCache();
+    const fetchMock = t.mock.method(globalThis, 'fetch', async (url) => {
+      assert.match(String(url), /\/555\/message_templates\?name=medicine_reminder_bill/);
+      return Response.json({
+        data: [
+          { name: 'medicine_reminder_bill_v2', language: 'en', components: [{ type: 'BODY', text: 'wrong' }] },
+          { name: 'medicine_reminder_bill', language: 'gu', components: [{ type: 'BODY', text: 'wrong' }] },
+          { name: 'medicine_reminder_bill', language: 'en', components },
+        ],
+      });
+    });
+    const args = { templateName: 'medicine_reminder_bill', params: ['RAM', 'x', 'y'], filename: 'B.pdf', fallback: 'summary' };
+    assert.match(await sentTemplateText(config, args), /^\[PDF\] B\.pdf\n\nનમસ્તે RAM, x/);
+    await sentTemplateText(config, args);
+    assert.equal(fetchMock.mock.callCount(), 1);
+  });
+
+  it('keeps the summary without an account id or when Meta fails', async (t) => {
+    clearTemplateCache();
+    t.mock.method(console, 'warn', () => {});
+    const args = { templateName: 'bill_copy', params: [], fallback: 'summary' };
+    assert.equal(await sentTemplateText({ ...config, businessAccountId: null }, args), 'summary');
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ error: { message: 'bad token' } }, { status: 400 }));
+    assert.equal(await sentTemplateText(config, args), 'summary');
   });
 });

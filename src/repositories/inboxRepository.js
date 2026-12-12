@@ -32,6 +32,16 @@ function toMessage(row) {
     error: row.error,
     reminderId: row.reminder_id ? String(row.reminder_id) : null,
     sentBy: row.sent_by_name ? { fullName: row.sent_by_name } : null,
+    media: row.media_id
+      ? {
+          id: String(row.media_id),
+          mimeType: row.media_mime_type,
+          filename: row.media_filename,
+          size: row.media_size == null ? null : Number(row.media_size),
+          // pending/downloading: not fetched from WhatsApp yet; too_large / failed: not available.
+          state: row.media_state,
+        }
+      : null,
     at: row.message_at,
   };
 }
@@ -55,8 +65,14 @@ export async function upsertConversation(conn, { branchId, waId, customerId = nu
   return String(row.id);
 }
 
-/** Stores a message; returns its id, or null when a message with the same WhatsApp id exists. */
-export async function insertMessage(conn, { conversationId, direction, waMessageId = null, type, body, status, reminderId = null, sentBy = null, at }) {
+/**
+ * Stores a message; returns its id, or null when a message with the same WhatsApp id exists.
+ * `preview` is the conversation list's text when it differs from the body (e.g. "[Photo] …").
+ */
+export async function insertMessage(
+  conn,
+  { conversationId, direction, waMessageId = null, type, body, status, reminderId = null, sentBy = null, mediaId = null, preview: listText = null, at },
+) {
   if (waMessageId && (await conn('whatsapp_messages').where({ wa_message_id: waMessageId }).first('id'))) return null;
   const [id] = await conn('whatsapp_messages').insert({
     conversation_id: conversationId,
@@ -67,6 +83,7 @@ export async function insertMessage(conn, { conversationId, direction, waMessage
     status,
     reminder_id: reminderId,
     sent_by: sentBy,
+    media_id: mediaId,
     message_at: at,
   });
 
@@ -74,7 +91,7 @@ export async function insertMessage(conn, { conversationId, direction, waMessage
   await conn('whatsapp_conversations')
     .where({ id: conversationId })
     .where((q) => q.whereNull('last_message_at').orWhere('last_message_at', '<=', at))
-    .update({ last_message_at: at, last_message_preview: preview(body ?? `[${type}]`), last_direction: direction });
+    .update({ last_message_at: at, last_message_preview: preview(listText || body || `[${type}]`), last_direction: direction });
   if (direction === 'in') {
     await conn('whatsapp_conversations')
       .where({ id: conversationId })
@@ -137,8 +154,16 @@ export async function findConversation(id, conn = db) {
 export async function listMessages(conversationId, { beforeId, limit }) {
   const query = db('whatsapp_messages as m')
     .leftJoin('users as u', 'u.id', 'm.sent_by')
+    .leftJoin('whatsapp_media as wm', 'wm.id', 'm.media_id')
     .where('m.conversation_id', conversationId)
-    .select('m.*', 'u.full_name as sent_by_name')
+    .select(
+      'm.*',
+      'u.full_name as sent_by_name',
+      'wm.mime_type as media_mime_type',
+      'wm.filename as media_filename',
+      'wm.size_bytes as media_size',
+      'wm.state as media_state',
+    )
     .orderBy('m.message_at', 'desc')
     .orderBy('m.id', 'desc')
     .limit(limit + 1);

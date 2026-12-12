@@ -52,7 +52,8 @@ deliveryRoutes.get('/:id/assignees', byId, canManage, async (req, res) => {
 });
 
 deliveryRoutes.post('/:id/assign', byId, canManage, validate({ body: assignSchema }), async (req, res) => {
-  res.json({ delivery: await deliveryService.assign(req.auth, req.params.id, req.body) });
+  // `whatsapp`: whether the delivery person was told on WhatsApp ({ status, reason }), or null.
+  res.json(await deliveryService.assign(req.auth, req.params.id, req.body));
 });
 
 deliveryRoutes.post('/:id/status', byId, canManage, validate({ body: statusSchema }), async (req, res) => {

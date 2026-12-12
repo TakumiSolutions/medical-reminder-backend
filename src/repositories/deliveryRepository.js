@@ -1,5 +1,6 @@
 import { db } from '../db/knex.js';
 import { DELIVERY_STATUSES } from '../services/deliveryRules.js';
+import { toPercent } from './customerRepository.js';
 
 const toNumber = (value) => (value == null ? null : Number(value));
 
@@ -11,7 +12,7 @@ export async function loadItems(deliveryIds, conn = db) {
   for (const row of rows) {
     const key = String(row.delivery_id);
     if (!map.has(key)) map.set(key, []);
-    map.get(key).push({ medicine: row.medicine, quantity: toNumber(row.quantity) });
+    map.get(key).push({ medicine: row.medicine, dosage: row.dosage ?? null, quantity: toNumber(row.quantity) });
   }
   return map;
 }
@@ -20,13 +21,16 @@ function toDelivery(row, itemsByDelivery = new Map()) {
   return {
     id: String(row.id),
     reminderId: row.reminder_cycle_id ? String(row.reminder_cycle_id) : null,
-    customer: { id: String(row.customer_id), fullName: row.full_name, mobile: row.mobile },
+    // 'reminder' (ordered after a reminder) or 'pending_order' (out-of-stock medicine); null if neither.
+    orderSource: row.order_source ?? null,
+    customer: { id: String(row.customer_id), fullName: row.full_name, mobile: row.mobile, discountPercent: toPercent(row.discount_percent) },
     branch: { id: row.branch_id, name: row.branch_name },
     medicine: row.medicine ?? null,
     // What was ordered; empty for orders recorded before items were entered.
     items: itemsByDelivery.get(String(row.id)) ?? [],
     method: row.method,
     address: row.address,
+    remarks: row.remarks ?? null,
     status: row.status,
     failureReason: row.failure_reason,
     assignedTo: row.assigned_to ? { id: String(row.assigned_to), fullName: row.assigned_name } : null,
@@ -48,8 +52,10 @@ const COLUMNS = [
   'deliveries.*',
   'customers.full_name',
   'customers.mobile',
+  'customers.discount_percent',
   'branches.name as branch_name',
   'reminder_cycles.medicine',
+  'reminder_cycles.source as order_source',
   'assignee.full_name as assigned_name',
 ];
 
@@ -143,22 +149,35 @@ async function addHistory(conn, { deliveryId, from, to, note, userId }) {
   });
 }
 
-export async function create(conn, { reminderCycleId, customerId, branchId, method, address, items = [], userId }) {
+export async function create(conn, { reminderCycleId, customerId, branchId, method, address, remarks = null, items = [], userId, assignedTo = null }) {
   const [id] = await conn('deliveries').insert({
     reminder_cycle_id: reminderCycleId,
     customer_id: customerId,
     branch_id: branchId,
     method,
-    address: method === 'delivery' ? address : null,
+    address: method !== 'pickup' ? address : null,
+    remarks,
     created_by: userId,
+    assigned_to: assignedTo,
   });
   if (items.length) {
     await conn('delivery_items').insert(
-      items.map((item, index) => ({ delivery_id: id, line_no: index + 1, medicine: item.medicine, quantity: item.quantity })),
+      items.map((item, index) => ({ delivery_id: id, line_no: index + 1, medicine: item.medicine, dosage: item.dosage ?? null, quantity: item.quantity })),
     );
   }
   await addHistory(conn, { deliveryId: id, from: null, to: 'pending', userId });
   return String(id);
+}
+
+/** Replaces an open delivery's method, address and medicines (an edited order). */
+export async function updateOrder(conn, id, { method, address, remarks = null, items }) {
+  await conn('deliveries')
+    .where({ id })
+    .update({ method, address: method !== 'pickup' ? address : null, remarks, updated_at: conn.fn.now() });
+  await conn('delivery_items').where({ delivery_id: id }).delete();
+  await conn('delivery_items').insert(
+    items.map((item, index) => ({ delivery_id: id, line_no: index + 1, medicine: item.medicine, dosage: item.dosage ?? null, quantity: item.quantity })),
+  );
 }
 
 export async function changeStatus(conn, id, { from, to, note, userId }) {
@@ -208,7 +227,7 @@ export async function listAssignableUsers(branchId, conn = db) {
   const rows = await conn('users')
     .join('user_branches', 'user_branches.user_id', 'users.id')
     .where({ 'user_branches.branch_id': branchId, 'users.is_active': true })
-    .select('users.id', 'users.full_name', 'users.username')
+    .select('users.id', 'users.full_name', 'users.username', 'users.mobile')
     .orderBy('users.full_name');
-  return rows.map((r) => ({ id: String(r.id), fullName: r.full_name, username: r.username }));
+  return rows.map((r) => ({ id: String(r.id), fullName: r.full_name, username: r.username, mobile: r.mobile ?? null }));
 }

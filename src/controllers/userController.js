@@ -21,6 +21,11 @@ export async function resetPassword(req, res) {
   res.status(204).end();
 }
 
+export async function remove(req, res) {
+  await userService.deleteUser(req.auth, req.params.id);
+  res.status(204).end();
+}
+
 /** Roles, branches and pages the caller may assign when creating or editing users. */
 export async function formOptions(req, res) {
   res.json(await userService.getFormOptions(req.auth));

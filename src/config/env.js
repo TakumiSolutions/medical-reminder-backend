@@ -74,6 +74,15 @@ const envSchema = z.object({
   // Approved message template, and what fills its {{1}}, {{2}}, … in order.
   WHATSAPP_TEMPLATE_NAME: z.string().min(1).default('medicine_reminder'),
   WHATSAPP_TEMPLATE_LANGUAGE: z.string().min(2).default('en'),
+  // Optional: an approved reminder template with a Document header (same body parameters as
+  // WHATSAPP_TEMPLATE_PARAMS). When set, reminders created from a bill carry that bill's PDF;
+  // others, and everything when unset, use WHATSAPP_TEMPLATE_NAME. A branch may override it with
+  // WHATSAPP_<BRANCH CODE>_REMINDER_BILL_TEMPLATE_NAME.
+  WHATSAPP_REMINDER_BILL_TEMPLATE_NAME: z.string().min(1).optional(),
+  // WhatsApp Business Account id (WhatsApp Manager / API Setup). Optional: with it, the inbox
+  // shows the full text of sent templates instead of a summary. A branch on another account
+  // may set WHATSAPP_<BRANCH CODE>_BUSINESS_ACCOUNT_ID.
+  WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().trim().regex(/^\d+$/, 'Use the numeric account id.').optional(),
   WHATSAPP_TEMPLATE_PARAMS: z
     .string()
     .default('customer,medicine')
@@ -101,6 +110,40 @@ const envSchema = z.object({
       const unknown = params.filter((p) => !['customer', 'billno', 'billdate', 'total', 'branch'].includes(p));
       if (unknown.length) {
         ctx.addIssue({ code: 'custom', message: `Unknown bill template params: ${unknown.join(', ')} (use customer, billno, billdate, total, branch).` });
+        return z.NEVER;
+      }
+      return params;
+    }),
+  // Sent to the delivery person when a delivery is assigned to them: an approved template
+  // whose body {{1}}, {{2}}, … are filled in this order. A branch may override the name with
+  // WHATSAPP_<BRANCH CODE>_DELIVERY_TEMPLATE_NAME.
+  WHATSAPP_DELIVERY_TEMPLATE_NAME: z.string().min(1).default('delivery_assigned'),
+  WHATSAPP_DELIVERY_TEMPLATE_PARAMS: z
+    .string()
+    .default('staff,customer,mobile,address,medicines')
+    .transform((value, ctx) => {
+      const allowed = ['staff', 'customer', 'mobile', 'address', 'medicines', 'branch'];
+      const params = value.split(',').map((p) => p.trim()).filter(Boolean);
+      const unknown = params.filter((p) => !allowed.includes(p));
+      if (unknown.length) {
+        ctx.addIssue({ code: 'custom', message: `Unknown delivery template params: ${unknown.join(', ')} (use ${allowed.join(', ')}).` });
+        return z.NEVER;
+      }
+      return params;
+    }),
+  // Optional: an approved template the inbox's Start chat button sends, to open a conversation
+  // with a customer who has not written in the last 24 hours. Its body {{1}}, {{2}}, … are
+  // filled in this order. A branch may override the name with
+  // WHATSAPP_<BRANCH CODE>_START_CHAT_TEMPLATE_NAME.
+  WHATSAPP_START_CHAT_TEMPLATE_NAME: z.string().trim().min(1).optional(),
+  WHATSAPP_START_CHAT_TEMPLATE_PARAMS: z
+    .string()
+    .default('customer,branch')
+    .transform((value, ctx) => {
+      const params = value.split(',').map((p) => p.trim()).filter(Boolean);
+      const unknown = params.filter((p) => !['customer', 'branch'].includes(p));
+      if (unknown.length) {
+        ctx.addIssue({ code: 'custom', message: `Unknown start chat template params: ${unknown.join(', ')} (use customer, branch).` });
         return z.NEVER;
       }
       return params;

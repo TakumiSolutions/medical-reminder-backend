@@ -1,5 +1,6 @@
 import { db } from '../db/knex.js';
 import { toIsoDate } from '../utils/dates.js';
+import { toPercent } from './customerRepository.js';
 import { loadItems as loadDeliveryItems } from './deliveryRepository.js';
 
 const LAST_DATE = '(SELECT MAX(r.scheduled_date) FROM reminders r WHERE r.cycle_id = reminder_cycles.id)';
@@ -31,9 +32,18 @@ function toCycle(row, remindersByCycle, today, deliveriesByCycle = new Map(), bi
   const lastDate = reminders.at(-1)?.scheduledDate ?? null;
   return {
     id: String(row.id),
-    customer: { id: String(row.customer_id), fullName: row.full_name, mobile: row.mobile, address: row.address },
+    customer: {
+      id: String(row.customer_id),
+      fullName: row.full_name,
+      mobile: row.mobile,
+      address: row.address,
+      discountPercent: toPercent(row.discount_percent),
+    },
     branch: { id: row.branch_id, name: row.branch_name },
     medicine: row.medicine,
+    // 'pending_order': an out-of-stock medicine ordered directly, with no reminder dates.
+    source: row.source,
+    patientType: row.patient_type ?? null,
     startDate: toIsoDate(row.start_date),
     intervalDays: row.interval_days,
     status:
@@ -88,6 +98,7 @@ async function loadDeliveries(cycleIds, conn = db) {
       'deliveries.method',
       'deliveries.status',
       'deliveries.address',
+      'deliveries.remarks',
       'assignee.full_name as assigned_name',
     );
   const items = await loadDeliveryItems(rows.map((r) => r.id), conn);
@@ -99,6 +110,7 @@ async function loadDeliveries(cycleIds, conn = db) {
       status: row.status,
       // Where to deliver (null for store pickup); printed on the order slip.
       address: row.address ?? null,
+      remarks: row.remarks ?? null,
       assignedTo: row.assigned_name ?? null,
     });
   }
@@ -138,6 +150,7 @@ const CYCLE_COLUMNS = [
   'customers.full_name',
   'customers.mobile',
   'customers.address',
+  'customers.discount_percent',
   'branches.name as branch_name',
   'agent_bills.bill_no',
   'agent_bills.remarks as bill_remarks',
@@ -240,11 +253,12 @@ export async function list({ view, today, search, scopeBranchIds, branchId, sche
 }
 
 /** Counts per view, for the tab badges. */
-export async function countByView({ today, scopeBranchIds, scheduledFrom, scheduledTo }) {
+export async function countByView({ today, scopeBranchIds, branchId, scheduledFrom, scheduledTo }) {
   const entries = await Promise.all(
     REMINDER_VIEWS.map(async (view) => {
       const query = db('reminder_cycles');
       if (scopeBranchIds) query.whereIn('reminder_cycles.branch_id', scopeBranchIds);
+      if (branchId) query.where('reminder_cycles.branch_id', branchId);
       VIEWS[view](query, today);
       filterByScheduledDate(query, scheduledFrom, scheduledTo);
       const [{ total }] = await query.count({ total: '*' });
@@ -303,7 +317,28 @@ export async function lockCycle(conn, id) {
   return conn('reminder_cycles')
     .where({ id })
     .forUpdate()
-    .first('id', 'status', 'outcome', 'outcome_reason', 'branch_id', 'customer_id', 'medicine');
+    .first('id', 'status', 'source', 'outcome', 'outcome_reason', 'branch_id', 'customer_id', 'medicine');
+}
+
+/**
+ * A pending medicine order: a cycle already marked Ordered, with no reminder dates.
+ * `startDate` is the day the order was taken.
+ */
+export async function createPendingOrder(conn, { customerId, branchId, medicine, patientType, startDate, userId }) {
+  const [id] = await conn('reminder_cycles').insert({
+    customer_id: customerId,
+    branch_id: branchId,
+    source: 'pending_order',
+    patient_type: patientType,
+    medicine,
+    start_date: startDate,
+    interval_days: null,
+    created_by: userId,
+    outcome: 'ordered',
+    outcome_by: userId,
+    outcome_at: conn.fn.now(),
+  });
+  return String(id);
 }
 
 /** Cancels the cycle and its reminders that have not gone out yet. */
@@ -317,6 +352,11 @@ export async function cancelCycle(conn, id, { userId, reason }) {
 }
 
 /** Records (or changes) the outcome; reminders not yet sent are cancelled because of it. */
+/** The medicines text shown for a cycle (a pending order's follows its edited items). */
+export async function setMedicine(conn, id, medicine) {
+  await conn('reminder_cycles').where({ id }).update({ medicine });
+}
+
 export async function setOutcome(conn, id, { outcome, reason, userId }) {
   await conn('reminder_cycles')
     .where({ id })
@@ -364,7 +404,7 @@ export async function findDueForSending({ today, branchIds, afterId = 0, limit }
     .where('r.id', '>', afterId)
     .orderBy('r.id')
     .limit(limit)
-    .select('r.id', 'r.attempts', 'c.branch_id', 'c.customer_id', 'c.medicine', 'c.start_date', 'cu.full_name', 'cu.mobile', 'b.name as branch_name');
+    .select('r.id', 'r.attempts', 'c.branch_id', 'c.customer_id', 'c.agent_bill_id', 'c.medicine', 'c.start_date', 'cu.full_name', 'cu.mobile', 'b.name as branch_name');
   return rows.map((row) => ({
     id: String(row.id),
     attempts: row.attempts,
@@ -372,6 +412,7 @@ export async function findDueForSending({ today, branchIds, afterId = 0, limit }
     branchName: row.branch_name,
     medicine: row.medicine,
     billDate: toIsoDate(row.start_date),
+    agentBillId: row.agent_bill_id == null ? null : String(row.agent_bill_id),
     customerId: String(row.customer_id),
     customerName: row.full_name,
     mobile: row.mobile,

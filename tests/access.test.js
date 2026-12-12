@@ -155,7 +155,7 @@ describe('resolveAccessAssignment', () => {
 
   it('only offers pages that both the role supports and the actor holds', () => {
     assert.deepEqual(grantableModules(centralAdmin, STAFF_ROLE), ['customers']);
-    assert.deepEqual(grantableModules(superadmin, ADMIN_ROLE), ['users', 'audit_logs']);
+    assert.deepEqual(grantableModules(superadmin, ADMIN_ROLE), ['users']); // Audit log is superadmin-only
     assert.deepEqual(grantableModules(superadmin, SUPERADMIN_ROLE), []);
   });
 });

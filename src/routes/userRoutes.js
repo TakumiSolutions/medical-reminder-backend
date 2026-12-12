@@ -24,6 +24,7 @@ userRoutes.get('/form-options', canManageUsers, userController.formOptions);
 userRoutes.get('/:id', requirePermission(PERMISSIONS.USERS_READ), byId, userController.get);
 userRoutes.post('/', canManageUsers, validate({ body: createUserSchema }), userController.create);
 userRoutes.patch('/:id', canManageUsers, byId, validate({ body: updateUserSchema }), userController.update);
+userRoutes.delete('/:id', canManageUsers, byId, userController.remove);
 userRoutes.post(
   '/:id/reset-password',
   canManageUsers,

@@ -9,7 +9,7 @@ import { todayIn } from '../utils/dates.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 
 const MOBILE_TAKEN = 'Another customer already has this mobile number.';
-const EDITABLE_FIELDS = ['fullName', 'mobile', 'address', 'usualDoctor', 'notes'];
+const EDITABLE_FIELDS = ['fullName', 'mobile', 'address', 'usualDoctor', 'notes', 'discountPercent'];
 
 /** Customers are visible to users with access to at least one of their branches. */
 function isVisibleTo(auth, customer) {
@@ -58,7 +58,10 @@ export async function getCustomer(auth, id) {
 /** The customer's Prompt bills (matched by mobile) at the caller's branches, newest first. */
 export async function listCustomerBills(auth, id) {
   const customer = await getCustomer(auth, id);
-  return { customer: { id: customer.id, fullName: customer.fullName, mobile: customer.mobile }, ...(await listBillsForMobile(auth, customer.mobile)) };
+  return {
+    customer: { id: customer.id, fullName: customer.fullName, mobile: customer.mobile, discountPercent: customer.discountPercent },
+    ...(await listBillsForMobile(auth, customer.mobile)),
+  };
 }
 
 /** Medicine names for the filter, limited to the caller's branches. */
@@ -70,7 +73,7 @@ export const listMedicineNames = (auth) => customerRepository.listMedicineNames(
  * customer's stored details are left as they are. Runs inside the caller's transaction.
  * @returns {{ id: string, existed: boolean }}
  */
-async function createOrLinkCustomer(trx, auth, fields, branchIds) {
+export async function createOrLinkCustomer(trx, auth, fields, branchIds) {
   await assertAssignableBranches(auth, branchIds, trx);
   const links = (customerId) => branchIds.map((branchId) => ({ customerId, branchId }));
 
@@ -252,4 +255,39 @@ export async function updateCustomer(auth, id, patch) {
     throw error;
   }
   return forViewer(auth, await customerRepository.findById(id));
+}
+
+/**
+ * Permanently deletes a customer who has no reminders or deliveries. Their branch links and
+ * medicines go with them. Only allowed when every branch the customer belongs to is one the
+ * caller can access, so nobody removes a customer still in use at another branch.
+ */
+export async function deleteCustomer(auth, id) {
+  await db.transaction(async (trx) => {
+    await customerRepository.lockById(trx, id);
+    const customer = await customerRepository.findById(id, trx);
+    if (!customer || !isVisibleTo(auth, customer)) throw notFound('Customer not found.');
+    if (!hasBranches(auth, customer.branches.map((b) => b.id))) {
+      throw forbidden('This customer also belongs to branches you cannot access, so you cannot delete them.');
+    }
+    if (await customerRepository.hasHistory(trx, id)) {
+      throw conflict('This customer has reminders or deliveries, so they cannot be deleted.');
+    }
+    await auditRepository.record(
+      {
+        actorUserId: auth.user.id,
+        action: 'customer.deleted',
+        entityType: 'customer',
+        entityId: id,
+        branchId: auditBranch(customer.branches.map((b) => b.id)),
+        details: {
+          fullName: customer.fullName,
+          mobile: customer.mobile,
+          branchIds: customer.branches.map((b) => b.id),
+        },
+      },
+      trx,
+    );
+    await customerRepository.remove(trx, id);
+  });
 }

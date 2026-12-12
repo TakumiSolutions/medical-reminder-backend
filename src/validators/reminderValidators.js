@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { REMINDER_VIEWS } from '../repositories/reminderRepository.js';
 import { MAX_INTERVAL_DAYS } from '../services/reminderRules.js';
-import { isoDateField, medicineNameField } from './customerValidators.js';
+import { customerFields, isoDateField, medicineNameField } from './customerValidators.js';
 
 const customerId = z.string().regex(/^\d+$/, 'Invalid customer id.');
 
@@ -54,6 +54,7 @@ const orderItemsField = z
   .array(
     z.object({
       medicine: z.string({ error: 'Enter the medicine name.' }).trim().min(1, 'Enter the medicine name.').max(200),
+      dosage: z.string().trim().max(100, 'Dosage must be at most 100 characters.').nullish().transform((v) => v || null),
       quantity: z
         .number({ error: 'Enter the quantity.' })
         .positive('Must be more than 0.')
@@ -64,16 +65,41 @@ const orderItemsField = z
   .min(1, 'Add at least one medicine.')
   .max(50);
 
+// Optional free-text note about the order; empty is stored as nothing.
+const remarksField = z.string().trim().max(500, 'Remarks must be at most 500 characters.').nullish().transform((v) => v || null);
+
 const deliveryDetailsSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('delivery'),
     items: orderItemsField,
+    remarks: remarksField,
     address: z.string({ error: 'Enter the delivery address.' }).trim().min(1, 'Enter the delivery address.').max(500),
     // Also store this address on the customer.
     saveAddress: z.boolean().default(false),
   }),
-  z.object({ method: z.literal('pickup'), items: orderItemsField }),
+  z.object({ method: z.literal('pickup'), items: orderItemsField, remarks: remarksField }),
 ]);
+
+// A medicine that was out of stock, ordered for a reminder patient or a walk-in.
+export const createPendingOrderSchema = z.object({
+  branchId: z.number({ error: 'Select the branch.' }).int().positive(),
+  fullName: customerFields.fullName,
+  mobile: customerFields.mobile,
+  // No longer asked on the form; kept for older clients.
+  patientType: z.enum(['reminder', 'walk_in']).optional(),
+  delivery: z.discriminatedUnion('method', [
+    z.object({
+      method: z.enum(['delivery', 'courier']),
+      items: orderItemsField,
+      remarks: remarksField,
+      address: z.string({ error: 'Enter the delivery address.' }).trim().min(1, 'Enter the delivery address.').max(500),
+    }),
+    z.object({ method: z.literal('pickup'), items: orderItemsField, remarks: remarksField }),
+  ]),
+});
+
+// Edited order: the same details as when it was placed.
+export const editOrderSchema = deliveryDetailsSchema;
 
 export const recordOutcomeSchema = z.discriminatedUnion('outcome', [
   z.object({ outcome: z.literal('ordered'), delivery: deliveryDetailsSchema }),

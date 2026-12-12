@@ -113,11 +113,21 @@ function applySearch(query, search) {
   });
 }
 
+const BILL_COLUMNS = [
+  'b.BillKey', 'b.SortKey', 'b.Phone', 'b.Patient', 'b.Address', 'b.Doctor', 'b.BillNo', 'b.BillDate', 'b.Total', 'b.Items',
+  'b.Remarks', 'b.ReminderId', 'b.CreatedBy', 'b.CreatedAt', 'b.ModifiedBy', 'b.ModifiedAt',
+  'b.AgentBillId', 'b.WhatsappStatus', 'b.WhatsappSentAt',
+];
+// Enough to order bills and find them again; cheap because the per-bill lookups
+// (reminder, WhatsApp status) are not computed for these columns.
+const KEY_COLUMNS = ['b.BillKey', 'b.SortKey', 'b.BillDate'];
+
 /**
  * One row per bill, newest first, plus counts by mobile status for the same search/medicine filter.
- * `medicine` keeps bills that contain that product.
+ * `medicine` keeps bills that contain that product. With `keysOnly`, rows hold only
+ * BillKey, SortKey and BillDate (to merge several sources before loading the page's rows).
  */
-export async function list(src, { search, mobileStatus, medicine, reminderStatus, billDateFrom, billDateTo, limit, offset }) {
+export async function list(src, { search, mobileStatus, medicine, reminderStatus, billDateFrom, billDateTo, limit, offset, keysOnly = false }) {
   const { conn } = src;
   const base = conn.from(src.bills('b'));
   applySearch(base, search);
@@ -134,21 +144,31 @@ export async function list(src, { search, mobileStatus, medicine, reminderStatus
   const query = base.clone();
   if (mobileStatus !== 'all') MOBILE_FILTERS[mobileStatus](query);
   const [{ total }] = await query.clone().count({ total: '*' });
-  const rows = await query
-    .select(
-      'b.BillKey', 'b.SortKey', 'b.Phone', 'b.Patient', 'b.Address', 'b.Doctor', 'b.BillNo', 'b.BillDate', 'b.Total', 'b.Items',
-      'b.Remarks', 'b.ReminderId', 'b.CreatedBy', 'b.CreatedAt', 'b.ModifiedBy', 'b.ModifiedAt',
-      'b.AgentBillId', 'b.WhatsappStatus', 'b.WhatsappSentAt',
-    )
+  // Pick the page's bills first, then load full rows for those only: ordering every bill with
+  // its lookups made deep pages slow enough to exhaust the database.
+  const keys = await query
+    .select(KEY_COLUMNS)
     .orderBy('b.BillDate', 'desc')
     .orderBy('b.SortKey', 'desc')
     .limit(limit)
     .offset(offset);
+  const rows = keysOnly ? keys : await loadRows(src, keys);
 
   const all = Number(counts.total);
   const valid = Number(counts.valid ?? 0);
   const missing = Number(counts.missing ?? 0);
   return { rows, total: Number(total), counts: { all, valid, missing, invalid: all - valid - missing } };
+}
+
+/** Full rows for bills picked by `list({ keysOnly: true })`, in the same order. */
+export async function loadRows(src, keys) {
+  if (keys.length === 0) return [];
+  const rows = await src.conn
+    .from(src.bills('b'))
+    .whereIn('b.BillKey', keys.map((k) => String(k.BillKey)))
+    .select(BILL_COLUMNS);
+  const byKey = new Map(rows.map((row) => [String(row.BillKey), row]));
+  return keys.map((k) => byKey.get(String(k.BillKey))).filter(Boolean);
 }
 
 /**

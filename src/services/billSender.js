@@ -17,6 +17,8 @@ import { billTemplateFor } from './billTemplates.js';
 import { recordBillSent } from './inboxService.js';
 import { parseRemarkDays } from './reminderRules.js';
 import { configuredBranches } from './reminderSender.js';
+import { sentTemplateText } from './templateText.js';
+import { branchDisplayName } from './branchDisplayName.js';
 import { sendBillTemplate, uploadPdf } from './whatsappClient.js';
 
 const RUN_INTERVAL_MS = 2 * 60 * 1000;
@@ -35,15 +37,15 @@ export function billTemplateParams(bill, order = env.WHATSAPP_BILL_TEMPLATE_PARA
     billno: bill.billNo,
     billdate: printedDate(bill.billDate),
     total: rupees(bill.total),
-    branch: bill.branch.name,
+    branch: branchDisplayName(bill.branch.name),
   };
   return order.map((name) => values[name]);
 }
 
 /**
  * The bill as a PDF: on the branch's own Cash Memo design, or a plain bill without one.
- * `backPage` adds the memo's printed back (offers, WhatsApp ordering) where the branch has one:
- * on for WhatsApp, off for printing (the paper memo already has it).
+ * `backPage` adds the memo's back (offers, WhatsApp ordering) as the last page where the
+ * branch has one; on by default, for WhatsApp and for the print button alike.
  */
 export function billPdfFor(bill, { backPage = true } = {}) {
   const template = billTemplateFor(bill.branch.code);
@@ -65,14 +67,20 @@ async function deliver(bill, mobile, config) {
 }
 
 /** Shown in the branch's WhatsApp inbox; the bill is already sent if this fails. */
-function addToInbox(bill, mobile, messageId, sentBy) {
+async function addToInbox(bill, mobile, messageId, sentBy, config) {
+  const body = await sentTemplateText(config, {
+    templateName: config.billTemplateName,
+    params: billTemplateParams(bill),
+    filename: billFilename(bill.billNo),
+    fallback: `Bill ${bill.billNo} (${printedDate(bill.billDate)}, ${rupees(bill.total)}) sent as PDF`,
+  });
   return recordBillSent({
     branchId: bill.branch.id,
     mobile,
     customerId: bill.customerId,
     waMessageId: messageId,
     sentBy,
-    body: `Bill ${bill.billNo} (${printedDate(bill.billDate)}, ${rupees(bill.total)}) sent as PDF`,
+    body,
   }).catch((error) => console.error(`Adding bill ${bill.id} to the inbox failed:`, error.message));
 }
 
@@ -83,7 +91,7 @@ async function sendQueued(row, config) {
     if (!bill) throw Object.assign(new Error('The bill no longer exists.'), { retryable: false });
     const messageId = await deliver(bill, row.mobile, config);
     await billSendRepository.markSent(row.id, messageId);
-    await addToInbox(bill, row.mobile, messageId, null);
+    await addToInbox(bill, row.mobile, messageId, null, config);
     return 'sent';
   } catch (error) {
     const final = !error.retryable || row.attempts + 1 >= MAX_ATTEMPTS;
@@ -165,7 +173,7 @@ export async function sendBillNow(auth, agentBillId) {
     throw new AppError(502, 'WHATSAPP_SEND_FAILED', `WhatsApp did not send the bill: ${error.message}`);
   }
   await billSendRepository.markSent(id, messageId);
-  await addToInbox(bill, bill.phone, messageId, auth.user.id);
+  await addToInbox(bill, bill.phone, messageId, auth.user.id, config);
   await auditRepository
     .record({
       actorUserId: auth.user.id,
@@ -180,13 +188,12 @@ export async function sendBillNow(auth, agentBillId) {
 }
 
 /**
- * One RxBridge bill as a PDF for printing (the front, as WhatsApp gets it), for a user with
- * access to its branch.
+ * One RxBridge bill as a PDF for printing (the same PDF WhatsApp gets, back page included),
+ * for a user with access to its branch.
  * @returns {Promise<{ pdf: Buffer, filename: string }>}
  */
 export async function billPdfForUser(auth, agentBillId) {
   const bill = await billSendRepository.loadBill(agentBillId);
   if (!bill || !hasBranches(auth, [bill.branch.id])) throw notFound('Bill not found.');
-  // Printed on the memo's front only.
-  return { pdf: await billPdfFor(bill, { backPage: false }), filename: billFilename(bill.billNo) };
+  return { pdf: await billPdfFor(bill), filename: billFilename(bill.billNo) };
 }
