@@ -135,7 +135,7 @@ export function renderBillPdf({ storeName, headerLines = [], branchName, bill })
   const totals = [
     ['Sub Total', money(subTotal)],
     ...(gst > 0 ? [['GST included', money(gst)]] : []),
-    ...(difference < -0.005 ? [['Saved', money(-difference)]] : []),
+    ...(bill.discount > 0.005 ? [['Discount', money(bill.discount)]] : difference < -0.005 ? [['Saved', money(-difference)]] : []),
     ...(difference > 0.005 ? [['Other charges', money(difference)]] : []),
     ['Total', `Rs. ${money(bill.total)}`],
   ];

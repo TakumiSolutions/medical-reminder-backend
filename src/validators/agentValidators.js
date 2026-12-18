@@ -117,6 +117,10 @@ const billSchema = z.object({
   modifiedBy: billUser.optional(),
   modifiedAt: localDateTime.optional(),
   total: decimal(),
+  // Sent by newer RxBridge versions; optional so older agents and their idempotency hashes keep working.
+  totalWithoutDiscount: optionalDecimal().optional(),
+  discount: optionalDecimal().optional(),
+  roundOff: optionalDecimal().optional(),
   items: z.array(billItemSchema).max(MAX_ITEMS_PER_BILL, `At most ${MAX_ITEMS_PER_BILL} items per bill.`).default([]),
 });
 

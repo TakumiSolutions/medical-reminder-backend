@@ -104,6 +104,42 @@ async function customerForBill(trx, bill) {
   return id;
 }
 
+/**
+ * Makes sure every bill's mobile is a customer linked to the bill's branch, whether or not the
+ * bill has a remark, so all billed customers show on the Customers page. One bill per
+ * (mobile, branch) is enough. `filter` limits the search to one ingest batch.
+ */
+async function ensureCustomersForBills(filter) {
+  // BACKFILL_CUSTOMERS=false turns this off (e.g. to start against a live database cautiously).
+  if (process.env.BACKFILL_CUSTOMERS === 'false') return 0;
+  const query = db('agent_bills as ab')
+    .leftJoin('customers as c', 'c.mobile', 'ab.phone')
+    .leftJoin('customer_branches as cb', function link() {
+      this.on('cb.customer_id', 'c.id').andOn('cb.branch_id', 'ab.branch_id');
+    })
+    .whereNotNull('ab.phone')
+    .whereNull('cb.customer_id')
+    .select('ab.branch_id', 'ab.phone', db.raw('MAX(ab.id) AS id'))
+    .groupBy('ab.branch_id', 'ab.phone');
+  if (filter) {
+    query
+      .where({ 'ab.agent_id': filter.agentId, 'ab.source_database': filter.sourceDatabase })
+      .whereIn('ab.source_bill_id', filter.sourceBillIds);
+  }
+  let created = 0;
+  for (const { id } of await query) {
+    try {
+      const bill = await db('agent_bills').where({ id }).first('id', 'branch_id', 'bill_no', 'phone', 'patient_name', 'address', 'doctor');
+      await db.transaction((trx) => customerForBill(trx, bill));
+      created += 1;
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') continue;
+      console.error(`Customer from bill ${id} failed:`, error.message);
+    }
+  }
+  return created;
+}
+
 /** Schedules the reminder for one bill. Returns false when there is nothing to schedule. */
 async function scheduleBill(bill, today) {
   const intervalDays = parseRemarkDays(bill.remarks);
@@ -182,6 +218,7 @@ async function scheduleBill(bill, today) {
 export async function scheduleFromBillRemarks(filter) {
   if (filter && filter.sourceBillIds.length === 0) return 0;
   const today = todayIn(env.APP_TIMEZONE);
+  await ensureCustomersForBills(filter);
   let created = 0;
   for (const bill of await findPendingBills(today, filter)) {
     try {

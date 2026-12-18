@@ -86,9 +86,10 @@ export async function list({ status, scopeBranchIds, assignedTo, search, limit, 
   const [{ total }] = await query.clone().count({ total: '*' });
   const rows = await query
     .select(COLUMNS)
-    // Active queues oldest first; other views newest first.
-    .orderBy('deliveries.updated_at', status === 'pending' || status === 'out_for_delivery' ? 'asc' : 'desc')
-    .orderBy('deliveries.id')
+    // Open orders (pending, out for delivery) first, then the rest; newest on top.
+    .orderByRaw("CASE deliveries.status WHEN 'pending' THEN 0 WHEN 'out_for_delivery' THEN 1 WHEN 'delivered' THEN 3 ELSE 2 END")
+    .orderBy('deliveries.created_at', 'desc')
+    .orderBy('deliveries.id', 'desc')
     .limit(limit)
     .offset(offset);
   const items = await loadItems(rows.map((r) => r.id));

@@ -53,6 +53,9 @@ export function toBillRow(bill) {
     modified_by_name: bill.modifiedBy?.name ?? null,
     bill_modified_at: toSqlDateTime(bill.modifiedAt),
     total: bill.total,
+    total_without_discount: bill.totalWithoutDiscount ?? null,
+    discount: bill.discount ?? null,
+    round_off: bill.roundOff ?? null,
     items: bill.items.map((item) => ({
       product: item.product,
       pack: item.pack,
@@ -134,7 +137,7 @@ export async function ingestBills(agent, idempotencyKey, payload) {
   scheduleFromBillRemarks({
     agentId: agent.id,
     sourceDatabase: payload.source.database,
-    sourceBillIds: bills.filter((b) => b.remarks).map((b) => b.source_bill_id),
+    sourceBillIds: bills.map((b) => b.source_bill_id),
   })
     .catch((error) => console.error('Scheduling reminders from bill remarks failed:', error.message))
     // Bills with a day-count remark also go to the customer on WhatsApp as a PDF.

@@ -407,7 +407,7 @@ export function renderMemoPdf({ template: t, storeName, bill, backPage = true })
   const difference = Number(bill.total ?? 0) - subTotal;
   const totals = {
     subTotal,
-    saved: difference < -0.005 ? -difference : 0,
+    saved: bill.discount > 0.005 ? bill.discount : difference < -0.005 ? -difference : 0,
     charges: difference > 0.005 ? difference : 0,
   };
 
